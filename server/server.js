@@ -1,0 +1,1089 @@
+// My_Barbershop/server/server.js
+
+// Import Dependencies
+
+const express = require('express');
+const cors = require('cors');
+const twilio = require('twilio');
+const jwt = require('jsonwebtoken');
+const User = require('./models/User');
+const Service = require('./models/Service');
+const Appointment = require('./models/Appointment');
+const Barber = require('./models/Barber');
+const mongoose = require('mongoose');
+require('dotenv').config();
+
+// Initialize Express App
+const app = express();
+
+// Define Port
+const PORT = process.env.PORT || 5001;
+
+// Database Connection
+const connectDB = async () => {
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('MongoDB connected successfully!');
+  } catch (err) {
+    console.error('MongoDB connection error:', err.message);
+    process.exit(1);
+  }
+};
+
+connectDB();
+
+// Twilio client
+const twilioClient = twilio(
+  process.env.TWILIO_ACCOUNT_SID,
+  process.env.TWILIO_AUTH_TOKEN
+);
+const TWILIO_PHONE_NUMBER = process.env.TWILIO_PHONE_NUMBER;
+
+// Temporary in-memory store for OTPs
+// Structure: { "0501234567": { code: "1234", expiresAt: 1678886400000 } }
+const otpStore = {};
+
+// Apply Middlewares
+
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Helper function to send SMS
+async function sendSms(toPhoneNumber, messageBody) {
+  try {
+    const message = await twilioClient.messages.create({
+      body: messageBody,
+      from: TWILIO_PHONE_NUMBER,
+      to: toPhoneNumber,
+    });
+    console.log(`SMS sent successfully! SID: ${message.sid}`);
+    return { success: true, sid: message.sid };
+  } catch (error) {
+    console.error('Failed to send SMS:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+// Helper function to generate OTP
+function generateOtp(length = 4) {
+  const otp = Math.floor(Math.random() * Math.pow(10, length)).toString();
+
+  return otp.padStart(length, '0');
+}
+
+function isValidIsraeliPhoneNumber(number) {
+  if (typeof number !== 'string' || !/^\d+$/.test(number)) {
+    return false;
+  }
+  if (number.length !== 10) {
+    return false;
+  }
+  if (number[0] !== '0') {
+    return false;
+  }
+  if (number[1] !== '5') {
+    return false;
+  }
+  return true;
+}
+
+// Authentication Middleware
+const authMiddleware = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (token == null) {
+    return res
+      .status(401)
+      .json({ success: false, message: 'No token provided' });
+  }
+
+  jwt.verify(token, process.env.JWT_SECRET, (err, userPayload) => {
+    if (err) {
+      return res
+        .status(403)
+        .json({ success: false, message: 'Token is not valid' });
+    }
+
+    req.user = userPayload;
+
+    next();
+  });
+};
+
+// Admin Authentication Middleware
+const adminMiddleware = (req, res, next) => {
+  if (req.user && req.user.role === 'admin') {
+    next();
+  } else {
+    res
+      .status(403)
+      .json({ success: false, message: 'Forbidden: admin access required.' });
+  }
+};
+
+// API Routes test
+app.get('/api/test', (req, res) => {
+  res.json({ message: 'Hello from the server! Your Express API is working. ' });
+});
+
+// Admin Endpoint to manually create any calendar event (booking or block)
+app.post(
+  '/api/admin/appointments',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { barberId, startTime, endTime, userId, serviceId, title } =
+        req.body;
+
+      if (!barberId || !startTime || !endTime) {
+        return res.status(400).json({
+          success: false,
+          message: 'Barber, start time, and end time are required.',
+        });
+      }
+
+      const conflictingEvent = await Appointment.findOne({
+        barber: barberId,
+        status: 'scheduled',
+        startTime: { $lt: new Date(endTime) },
+        endTime: { $gt: new Date(startTime) },
+      });
+
+      if (conflictingEvent) {
+        return res.status(409).json({
+          success: false,
+          message: 'This time slot is already occupied.',
+        });
+      }
+
+      const eventDetails = {
+        barber: barberId,
+        startTime: new Date(startTime),
+        endTime: new Date(endTime),
+      };
+
+      if (userId && serviceId) {
+        eventDetails.user = userId;
+        eventDetails.service = serviceId;
+        eventDetails.type = 'booking';
+      } else {
+        eventDetails.type = 'block';
+        eventDetails.title = title || 'זמן חסום';
+      }
+
+      const newEvent = new Appointment(eventDetails);
+      await newEvent.save();
+
+      res.status(201).json({
+        success: true,
+        message: 'Event created successfully!',
+        data: newEvent,
+      });
+    } catch (error) {
+      console.error('Error creating admin event:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while creating event.',
+      });
+    }
+  }
+);
+
+// Admin Endpoint to update a barber's settings (Protected)
+app.put(
+  '/api/admin/barbers/:barberId/settings',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { barberId } = req.params;
+      const { bookingAdvanceDays, slotInterval } = req.body;
+
+      const barber = await Barber.findById(barberId);
+      if (!barber) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+
+      if (bookingAdvanceDays) {
+        barber.bookingAdvanceDays = bookingAdvanceDays;
+      }
+      if (slotInterval) {
+        barber.slotInterval = slotInterval;
+      }
+
+      await barber.save();
+      res.status(200).json({
+        success: true,
+        message: 'Barber settings updated successfully!',
+        data: barber,
+      });
+    } catch (error) {
+      console.error('Error updating barber settings:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while updating settings.',
+      });
+    }
+  }
+);
+
+// Admin Endpoint to get all users (Protected)
+app.get(
+  '/api/admin/users',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const users = await User.find({}).select(
+        'phoneNumber firstName lastName role cancellationCount'
+      );
+
+      res.status(200).json({ success: true, count: users.length, data: users });
+    } catch (error) {
+      console.error('Error fetching users:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while fetching users.',
+      });
+    }
+  }
+);
+
+// Admin Endpoint to link a user account to a barber profile (Protected)
+app.put(
+  '/api/admin/barbers/:barberId/link-user',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { barberId } = req.params;
+      const { userId } = req.body;
+
+      if (!userId) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'User ID is required.' });
+      }
+      const [barber, userToLink] = await Promise.all([
+        Barber.findById(barberId),
+        User.findById(userId),
+      ]);
+
+      if (!barber) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+      if (!userToLink) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User to link not found.' });
+      }
+
+      barber.userAccount = userId;
+      await barber.save();
+
+      res.status(200).json({
+        success: true,
+        message: 'User account linked to barber successfully!',
+        data: barber,
+      });
+    } catch (error) {
+      if (error.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: 'This user account is already linked to another barber.',
+        });
+      }
+      console.error('Error linking user to barber:', error);
+      res
+        .status(500)
+        .json({ success: false, message: 'Server error while linking user.' });
+    }
+  }
+);
+
+// Admin Endpoint to update a barber's working hours (Protected)
+
+app.put(
+  '/api/admin/barbers/:barberId/working-hours',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { barberId } = req.params;
+      const { workingHours } = req.body;
+
+      if (
+        !workingHours ||
+        !Array.isArray(workingHours) ||
+        workingHours.length !== 7
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'A valid working hours array of 7 days is required.',
+        });
+      }
+
+      const barber = await Barber.findById(barberId);
+      if (!barber) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+
+      barber.workingHours = workingHours;
+
+      await barber.save();
+
+      res.status(200).json({
+        success: true,
+        message: 'Working hours updated successfully!',
+        data: barber,
+      });
+    } catch (error) {
+      console.error('Error updating working hours:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while updating working hours.',
+      });
+    }
+  }
+);
+
+// Admin Endpoint to add a new Barber (Protected)
+
+app.post(
+  '/api/admin/barbers',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { name } = req.body;
+      if (!name) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'Barber name is required.' });
+      }
+      const existingBarber = await Barber.findOne({ name });
+      if (existingBarber) {
+        return res.status(409).json({
+          success: false,
+          message: 'A barber with this name already exists.',
+        });
+      }
+
+      const newBarber = new Barber({ name });
+      await newBarber.save();
+
+      res.status(201).json({
+        success: true,
+        message: 'Barber added successfully!',
+        data: newBarber,
+      });
+    } catch (error) {
+      console.error('Error adding barber:', error);
+      res
+        .status(500)
+        .json({ success: false, message: 'Server error while adding barber.' });
+    }
+  }
+);
+
+// Admin Endpoint to cancel ANY appointment (Protected)
+app.put(
+  '/api/admin/appointments/:id/cancel',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { id: appointmentId } = req.params;
+      const appointment = await Appointment.findById(appointmentId);
+
+      if (!appointment) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Appointment not found.' });
+      }
+      if (appointment.status !== 'scheduled') {
+        return res.status(400).json({
+          success: false,
+          message: `Appointment is already ${appointment.status} and cannot be cancelled.`,
+        });
+      }
+
+      appointment.status = 'cancelled_by_barber';
+      await appointment.save();
+
+      //sending sms here
+
+      res.status(200).json({
+        success: true,
+        message: 'Appointment cancelled successfully by admin.',
+        data: appointment,
+      });
+    } catch (error) {
+      console.error('Error cancelling appointment by admin:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while cancelling appointment.',
+      });
+    }
+  }
+);
+
+// Admin Endpoint to get all appointments for a given month
+app.get(
+  '/api/admin/appointments',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { year, month } = req.query;
+      if (!year || !month) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'Year and month are required.' });
+      }
+
+      const startDate = new Date(year, month - 1, 1);
+      const endDate = new Date(year, month, 1);
+
+      const appointments = await Appointment.find({
+        startTime: { $gte: startDate, $lt: endDate },
+      })
+        .populate('user', 'firstName lastName phoneNumber')
+        .populate('service', 'name')
+        .sort({ startTime: 'asc' });
+
+      res.status(200).json({ success: true, data: appointments });
+    } catch (error) {
+      console.error('Error fetching all appointments:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while fetching appointments.',
+      });
+    }
+  }
+);
+
+// Endpoint to get the logged-in user's appointments (Protected)
+app.get(
+  '/api/appointments/my-appointments',
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const userId = req.user.id;
+      const appointments = await Appointment.find({
+        user: userId,
+        startTime: { $gte: new Date() },
+      })
+        .populate('service', 'name durationInMinutes')
+        .sort({ startTime: 1 });
+
+      res.status(200).json({
+        success: true,
+        count: appointments.length,
+        data: appointments,
+      });
+    } catch (error) {
+      console.error('Error fetching user appointments:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while fetching appointments.',
+      });
+    }
+  }
+);
+
+// Endpoint for a user to cancel their own appointment (Protected)
+app.put('/api/appointments/:id/cancel', authMiddleware, async (req, res) => {
+  try {
+    const { id: appointmentId } = req.params;
+    const userId = req.user.id;
+
+    const appointment = await Appointment.findById(appointmentId);
+
+    if (!appointment) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Appointment not found.' });
+    }
+    if (appointment.user.toString() !== userId) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not authorized to cancel this appointment.',
+      });
+    }
+    if (appointment.status !== 'scheduled') {
+      return res.status(400).json({
+        success: false,
+        message: 'This appointment cannot be cancelled.',
+      });
+    }
+
+    const twoHoursInMillis = 7200000;
+    if (new Date(appointment.startTime) - new Date() < twoHoursInMillis) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Cannot cancel an appointment less than 2 hours in advance. Please contact the barbershop directly.',
+      });
+    }
+    const tenMinutesInMillis = 600000;
+    const shouldIncrementCounter =
+      new Date() - new Date(appointment.createdAt) > tenMinutesInMillis;
+
+    if (shouldIncrementCounter) {
+      await User.findByIdAndUpdate(userId, { $inc: { cancellationCount: 1 } });
+    }
+    appointment.status = 'cancelled_by_user';
+    await appointment.save();
+
+    res
+      .status(200)
+      .json({ success: true, message: 'Appointment cancelled successfully.' });
+  } catch (error) {
+    console.error('Error cancelling appointment:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while cancelling appointment.',
+    });
+  }
+});
+
+// Endpoint to Create a new Appointment (Protected)
+app.post('/api/appointments', authMiddleware, async (req, res) => {
+  try {
+    const { serviceId, startTime, barberId } = req.body;
+    const userId = req.user.id;
+
+    if (!serviceId || !startTime || !barberId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Service ID and start time, and barber ID are required.',
+      });
+    }
+
+    const service = await Service.findById(serviceId);
+    if (!service) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Service not found.' });
+    }
+
+    const startTimeDate = new Date(startTime);
+    const endTime = new Date(
+      startTimeDate.getTime() + service.durationInMinutes * 60000
+    );
+    const conflictingAppointment = await Appointment.findOne({
+      barber: barberId,
+      status: 'scheduled',
+      startTime: { $lt: endTime },
+      endTime: { $gt: startTimeDate },
+    });
+    if (conflictingAppointment) {
+      return res.status(409).json({
+        success: false,
+        message: 'This time slot is no longer available.',
+      });
+    }
+
+    const newAppointment = new Appointment({
+      user: userId,
+      service: serviceId,
+      barber: barberId,
+      startTime: startTimeDate,
+      endTime: endTime,
+    });
+
+    await newAppointment.save();
+
+    res.status(201).json({
+      success: true,
+      message: 'Appointment booked successfully!',
+      data: newAppointment,
+    });
+  } catch (error) {
+    console.error('Error booking appointment:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while booking appointment.',
+    });
+  }
+});
+
+// Endpoint to get all barbers
+app.get('/api/barbers', async (req, res) => {
+  try {
+    const barbers = await Barber.find({}).populate(
+      'userAccount',
+      'phoneNumber'
+    );
+
+    res.status(200).json({
+      success: true,
+      count: barbers.length,
+      data: barbers,
+    });
+  } catch (error) {
+    console.error('Error fetching barbers:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while fetching barbers.',
+    });
+  }
+});
+
+// Endpoint to get available days in the month
+app.get('/api/availability/monthly', async (req, res) => {
+  const { year, month, serviceId, barberId } = req.query;
+
+  if (!year || !month || !serviceId || !barberId) {
+    return res.status(400).json({
+      success: false,
+      message: 'Year, month, and serviceId and barberId are required.',
+    });
+  }
+
+  try {
+    const [barber, service] = await Promise.all([
+      Barber.findById(barberId),
+      Service.findById(serviceId),
+    ]);
+
+    if (!barber) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Barber not found.' });
+    }
+
+    if (!service) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Service not found.' });
+    }
+    const serviceDuration = service.durationInMinutes;
+    const slotInterval = barber.slotInterval;
+
+    const startDate = new Date(year, month - 1, 1);
+    const endDate = new Date(year, month, 0, 23, 59, 59);
+
+    const existingAppointments = await Appointment.find({
+      barber: barberId,
+      startTime: { $gte: startDate, $lte: endDate },
+    });
+
+    const availabilityByDay = {};
+    for (
+      let d = new Date(startDate);
+      d <= endDate;
+      d.setDate(d.getDate() + 1)
+    ) {
+      const currentDate = new Date(d);
+      const dayOfWeek = currentDate.getDay();
+      const dayWorkingHours = barber.workingHours.find(
+        (wh) => wh.dayOfWeek === dayOfWeek
+      );
+
+      const dateString = currentDate.toISOString().split('T')[0];
+      availabilityByDay[dateString] = { hasSlots: false };
+
+      if (!dayWorkingHours || !dayWorkingHours.isWorking) continue;
+
+      const workStartHour = parseInt(dayWorkingHours.startTime.split(':')[0]);
+      const workStartMinute = parseInt(dayWorkingHours.startTime.split(':')[1]);
+      const workEndHour = parseInt(dayWorkingHours.endTime.split(':')[0]);
+      const workEndMinute = parseInt(dayWorkingHours.endTime.split(':')[1]);
+
+      const slotter = new Date(currentDate);
+      slotter.setHours(workStartHour, workStartMinute, 0, 0);
+
+      while (
+        slotter.getHours() < workEndHour ||
+        (slotter.getHours() === workEndHour &&
+          slotter.getMinutes() < workEndMinute)
+      ) {
+        const slotStartTime = new Date(slotter);
+        if (slotStartTime < new Date()) {
+          slotter.setMinutes(slotter.getMinutes() + slotInterval);
+          continue;
+        }
+
+        const slotEndTime = new Date(
+          slotStartTime.getTime() + serviceDuration * 60000
+        );
+
+        const isOutsideWorkingHours =
+          slotEndTime.getHours() > workEndHour ||
+          (slotEndTime.getHours() === workEndHour &&
+            slotEndTime.getMinutes() > workEndMinute);
+        if (isOutsideWorkingHours) break;
+
+        const isSlotTaken = existingAppointments.some(
+          (existingApp) =>
+            slotStartTime < existingApp.endTime &&
+            slotEndTime > existingApp.startTime
+        );
+
+        if (!isSlotTaken) {
+          availabilityByDay[dateString].hasSlots = true;
+          break;
+        }
+        slotter.setMinutes(slotter.getMinutes() + slotInterval);
+      }
+    }
+    res.status(200).json({
+      success: true,
+      data: {
+        availability: availabilityByDay,
+        bookingAdvanceDays: barber.bookingAdvanceDays,
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching monthly availability:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while fetching monthly availability.',
+    });
+  }
+});
+
+// Endpoint to get available time slots
+app.get('/api/availability', async (req, res) => {
+  const { date, serviceId, barberId } = req.query;
+
+  if (!date || !serviceId || !barberId) {
+    return res.status(400).json({
+      success: false,
+      message: 'Date, serviceId , and barberId are required.',
+    });
+  }
+
+  try {
+    const [barber, service] = await Promise.all([
+      Barber.findById(barberId),
+      Service.findById(serviceId),
+    ]);
+
+    if (!barber) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Barber not found.' });
+    }
+
+    if (!service) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Service not found.' });
+    }
+
+    const selectedDateObj = new Date(date);
+    const dayOfWeek = selectedDateObj.getDay();
+    const dayWorkingHours = barber.workingHours.find(
+      (wh) => wh.dayOfWeek === dayOfWeek
+    );
+
+    if (!dayWorkingHours || !dayWorkingHours.isWorking) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
+    const workStartHour = parseInt(dayWorkingHours.startTime.split(':')[0]);
+    const workStartMinute = parseInt(dayWorkingHours.startTime.split(':')[1]);
+    const workEndHour = parseInt(dayWorkingHours.endTime.split(':')[0]);
+    const workEndMinute = parseInt(dayWorkingHours.endTime.split(':')[1]);
+    const serviceDuration = service.durationInMinutes;
+    const slotInterval = barber.slotInterval;
+
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const existingAppointments = await Appointment.find({
+      barber: barberId,
+      status: 'scheduled',
+      startTime: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    const availableSlots = [];
+    const slotter = new Date(selectedDateObj);
+    slotter.setHours(workStartHour, workStartMinute, 0, 0);
+
+    const endBoundary = new Date(selectedDateObj);
+    endBoundary.setHours(workEndHour, workEndMinute, 0, 0);
+
+    while (slotter < endBoundary) {
+      const slotStartTime = new Date(slotter);
+
+      if (slotStartTime >= new Date()) {
+        const slotEndTime = new Date(
+          slotStartTime.getTime() + serviceDuration * 60000
+        );
+
+        if (slotEndTime <= endBoundary) {
+          const isSlotTaken = existingAppointments.some(
+            (existingApp) =>
+              slotStartTime < existingApp.endTime &&
+              slotEndTime > existingApp.startTime
+          );
+
+          if (!isSlotTaken) {
+            availableSlots.push(slotStartTime);
+          }
+        }
+      }
+      slotter.setMinutes(slotter.getMinutes() + slotInterval);
+    }
+
+    const formattedSlots = availableSlots.map((slot) =>
+      slot.toLocaleTimeString('he-IL', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+    );
+
+    res.status(200).json({ success: true, data: formattedSlots });
+  } catch (error) {
+    console.error('Error fetching availability:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while fetching availability.',
+    });
+  }
+});
+
+// Endpoint for all actice services
+app.get('/api/services', async (req, res) => {
+  try {
+    const services = await Service.find({ isActive: true });
+    res
+      .status(200)
+      .json({ success: true, count: services.length, data: services });
+  } catch (error) {
+    console.error('Error fetching services:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while fetching services.',
+    });
+  }
+});
+
+// Endpoint for Requesting OTP
+app.post('/api/auth/request-otp', async (req, res) => {
+  const { phoneNumber } = req.body;
+
+  if (!phoneNumber) {
+    return res
+      .status(400)
+      .json({ success: false, message: 'Phone number is required.' });
+  }
+
+  if (!isValidIsraeliPhoneNumber(phoneNumber)) {
+    return res.status(400).json({
+      success: false,
+      message:
+        'Invalid phone number format. Please use a 10 digit number starting with 05.',
+    });
+  }
+
+  const otp = generateOtp();
+
+  const expirationTime = Date.now() + 10 * 60 * 1000;
+  otpStore[phoneNumber] = { code: otp, expiresAt: expirationTime };
+
+  console.log(
+    `Generated OTP for ${phoneNumber}: ${otp}. Stored until ${new Date(
+      expirationTime
+    ).toLocaleTimeString()}`
+  );
+
+  const messageBody = `Your verification code for My_Barbershop is: ${otp}`;
+
+  let formattedPhoneNumber = phoneNumber;
+  if (phoneNumber && phoneNumber.startsWith('0') && phoneNumber.length === 10) {
+    formattedPhoneNumber = `+972${phoneNumber.substring(1)}`;
+  } else if (phoneNumber && !phoneNumber.startsWith('+')) {
+    console.warn(
+      `Phone number format from client might be incorrect: ${phoneNumber}`
+    );
+  }
+  console.log(`Formatted phone number for Twilio: ${formattedPhoneNumber}`);
+
+  const smsResult = await sendSms(formattedPhoneNumber, messageBody);
+
+  if (smsResult.success) {
+    res.json({
+      success: true,
+      message: `OTP sent to ${formattedPhoneNumber}. Please verify.`,
+    });
+  } else {
+    res.status(500).json({
+      success: false,
+      message: 'Failed to send OTP.',
+      error: smsResult.error,
+    });
+  }
+});
+
+// Endpoint for Verifying OTP (POST /api/auth/verify-otp)
+app.post('/api/auth/verify-otp', async (req, res) => {
+  const { phoneNumber, otpCode, firstName, lastName, termsAccepted, context } =
+    req.body;
+
+  if (!phoneNumber || !otpCode) {
+    return res.status(400).json({
+      success: false,
+      message: 'Phone number and OTP code are required.',
+    });
+  }
+  if (!isValidIsraeliPhoneNumber(phoneNumber)) {
+    return res
+      .status(400)
+      .json({ success: false, message: 'Invalid phone number format.' });
+  }
+  if (!/^\d{4}$/.test(otpCode)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid OTP format. Most be 4 digits.',
+    });
+  }
+
+  console.log(
+    `Received OTP verification request for ${phoneNumber} with OTP: ${otpCode}`
+  );
+
+  const storedOtpData = otpStore[phoneNumber];
+  if (
+    !storedOtpData ||
+    Date.now() > storedOtpData.expiresAt ||
+    otpCode !== storedOtpData.code
+  ) {
+    if (storedOtpData) delete otpStore[phoneNumber];
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid or expired OTP.',
+    });
+  }
+
+  delete otpStore[phoneNumber];
+  console.log(`OTP ${otpCode} for ${phoneNumber} verified successfully.`);
+
+  try {
+    let user = await User.findOne({ phoneNumber });
+    let isNewUser = false;
+
+    if (context === 'signUpVerification') {
+      if (user) {
+        return res.status(409).json({
+          success: false,
+          message: 'User with this phone number already exists.',
+        });
+      }
+      if (!firstName || !lastName || !termsAccepted) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'Missing details for sign up.' });
+      }
+
+      user = new User({
+        firstName,
+        lastName,
+        phoneNumber,
+        termsAccepted,
+      });
+      await user.save();
+      isNewUser = true;
+      console.log(`New user created: ${user._id}`);
+    } else {
+      if (!user) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User not found. please sign up.' });
+      }
+      console.log(`User found (login): ${user._id}`);
+    }
+
+    // create token jwt
+    const token = jwt.sign(
+      { id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: '1d' }
+    );
+
+    res.json({
+      success: true,
+      message: 'Authentication successful!',
+      token: token,
+      isNewUser: isNewUser,
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    console.error('Error during user lookup/creation:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error during authentication process.',
+    });
+  }
+});
+
+// Endpoint for Login (finds user and returns token)
+// app.post('/api/auth/login', async (req, res) => {
+//   const { phoneNumber } = req.body;
+
+//   if (!phoneNumber) {
+//     return res
+//       .status(400)
+//       .json({ success: false, message: 'Phone number is required.' });
+//   }
+
+//   try {
+//     const user = await User.findOne({ phoneNumber });
+
+//     if (!user) {
+//       return res
+//         .status(404)
+//         .json({ success: false, message: 'User not found. Please sign up.' });
+//     }
+
+//     // User exists create a JWT for them
+//     const token = jwt.sign(
+//       { id: user._id, role: user.role, phoneNumber: user.phoneNumber },
+//       process.env.JWT_SECRET,
+//       { expiresIn: '1d' }
+//     );
+
+//     res.status(200).json({
+//       success: true,
+//       message: 'Login successful!',
+//       token: token,
+//       user: {
+//         id: user._id,
+//         firstName: user.firstName,
+//         lastName: user.lastName,
+//         phoneNumber: user.phoneNumber,
+//         role: user.role,
+//       },
+//     });
+//   } catch (error) {
+//     console.error('Error during login:', error);
+//     res
+//       .status(500)
+//       .json({ success: false, message: 'Server error during login.' });
+//   }
+// });
+
+// Default Route for Root Path (Optional)
+
+app.get('/', (req, res) => {
+  res.send('Welcome to My_Barbershop API');
+});
+
+// Start the Server
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
+});

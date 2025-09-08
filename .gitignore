@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+/client/node_modules
+/server/node_modules
+
+# Environment variables file
+.env
+*/.env
+
+# Expo
+.expo/
+dist/
+
+# macOS
+.DS_Store
