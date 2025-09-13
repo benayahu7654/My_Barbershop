@@ -49,6 +49,7 @@ import ServicesScreen from './pages/ServicesScreen';
 import BookingScreen from './pages/BookingScreen';
 import MyAppointmentsScreen from './pages/MyAppointmentsScreen';
 import AdminScreen from './pages/AdminScreen';
+import ManageServicesScreen from './pages/ManageServicesScreen';
 
 // import Auth Provider
 import { AuthProvider } from './context/AuthContext';
@@ -105,6 +106,11 @@ export default function App() {
             name="Admin"
             component={AdminScreen}
             options={{ title: 'פאנל ניהול' }}
+          />
+          <Stack.Screen
+            name="ManageServices"
+            component={ManageServicesScreen}
+            options={{ title: 'ניהול שירותים' }}
           />
         </Stack.Navigator>
       </NavigationContainer>

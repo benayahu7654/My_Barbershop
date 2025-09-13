@@ -19,7 +19,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
 import { Calendar } from 'react-native-calendars';
 
-const AdminScreen = () => {
+const AdminScreen = ({ navigation }) => {
   const { token, user } = useAuth();
   const [barbers, setBarbers] = useState([]);
   const [users, setUsers] = useState([]);
@@ -521,6 +521,13 @@ const AdminScreen = () => {
   const renderAdminContent = () => (
     <>
       <Text style={styles.title}>פאנל ניהול</Text>
+
+      <Pressable
+        style={styles.mainAdminButton}
+        onPress={() => navigation.navigate('ManageServices')}
+      >
+        <Text style={styles.buttonText}>ניהול שירותים</Text>
+      </Pressable>
 
       <View style={styles.listSection}>
         <View style={styles.sectionHeader}>
@@ -1153,6 +1160,13 @@ const styles = StyleSheet.create({
   blockedTimeText: {
     color: '#888',
     fontStyle: 'italic',
+  },
+  mainAdminButton: {
+    backgroundColor: '#007AFF',
+    padding: 15,
+    borderRadius: 10,
+    margin: 10,
+    alignItems: 'center',
   },
 });
 

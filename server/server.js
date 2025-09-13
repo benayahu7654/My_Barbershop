@@ -128,6 +128,132 @@ app.get('/api/test', (req, res) => {
   res.json({ message: 'Hello from the server! Your Express API is working. ' });
 });
 
+// Service Management API Endpoints for Admin
+
+// GET all services (including inactive ones) for the admin panel
+app.get(
+  '/api/admin/services',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const services = await Service.find({}).sort({ name: 1 });
+      res
+        .status(200)
+        .json({ success: true, count: services.length, data: services });
+    } catch (error) {
+      res
+        .status(500)
+        .json({ success: false, message: 'Server error fetching services.' });
+    }
+  }
+);
+
+// POST a new service
+app.post(
+  '/api/admin/services',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { name, description, price, durationInMinutes } = req.body;
+
+      if (!name || !price || !durationInMinutes) {
+        return res
+          .status(400)
+          .json({
+            success: false,
+            message: 'Name, price, and duration are required.',
+          });
+      }
+
+      const newService = new Service({
+        name,
+        description,
+        price: Number(price),
+        durationInMinutes: Number(durationInMinutes),
+      });
+
+      await newService.save();
+      res
+        .status(201)
+        .json({
+          success: true,
+          message: 'Service created successfully!',
+          data: newService,
+        });
+    } catch (error) {
+      res
+        .status(500)
+        .json({ success: false, message: 'Server error creating service.' });
+    }
+  }
+);
+
+// PUT (update) an existing service by ID
+app.put(
+  '/api/admin/services/:id',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const service = await Service.findByIdAndUpdate(req.params.id, req.body, {
+        new: true,
+        runValidators: true,
+      });
+
+      if (!service) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Service not found.' });
+      }
+
+      res
+        .status(200)
+        .json({
+          success: true,
+          message: 'Service updated successfully!',
+          data: service,
+        });
+    } catch (error) {
+      res
+        .status(500)
+        .json({ success: false, message: 'Server error updating service.' });
+    }
+  }
+);
+
+// PUT to toggle the isActive status of a service
+app.put(
+  '/api/admin/services/:id/toggle-status',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const service = await Service.findById(req.params.id);
+      if (!service) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Service not found.' });
+      }
+
+      service.isActive = !service.isActive;
+      await service.save();
+
+      res
+        .status(200)
+        .json({
+          success: true,
+          message: `Service status changed to ${service.isActive}`,
+          data: service,
+        });
+    } catch (error) {
+      res
+        .status(500)
+        .json({
+          success: false,
+          message: 'Server error toggling service status.',
+        });
+    }
+  }
+);
+
 // Admin Endpoint to manually create any calendar event (booking or block)
 app.post(
   '/api/admin/appointments',
