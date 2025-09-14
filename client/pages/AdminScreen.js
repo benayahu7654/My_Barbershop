@@ -19,6 +19,13 @@ import { useFocusEffect } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
 import { Calendar } from 'react-native-calendars';
 
+const Checkbox = ({ label, value, onValueChange }) => (
+  <Pressable style={styles.checkboxBase} onPress={onValueChange}>
+    {value && <View style={styles.checkboxChecked} />}
+    <Text style={styles.checkboxLabel}>{label}</Text>
+  </Pressable>
+);
+
 const AdminScreen = ({ navigation }) => {
   const { token, user } = useAuth();
   const [barbers, setBarbers] = useState([]);
@@ -54,100 +61,116 @@ const AdminScreen = ({ navigation }) => {
     endTime: '13:00',
   });
 
-  const fetchData = async (date = new Date()) => {
-    if (!token) return;
-    setIsLoading(true);
-    try {
-      const headers = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      };
+  const [isEditBarberModalVisible, setIsEditBarberModalVisible] =
+    useState(false);
+  const [allServices, setAllServices] = useState([]);
+  const [editableBarberDetails, setEditableBarberDetails] = useState({
+    name: '',
+    profileImageUrl: '',
+    services: [],
+  });
 
-      console.log('--- מתחיל שליפת מידע לאדמין ---');
-
-      // שלב 1: שליפת ספרים
-      console.log('1. שולף ספרים...');
-      const barbersRes = await fetch(`${serverBaseUrl}/api/barbers`, {
-        headers,
-      });
-      if (!barbersRes.ok) {
-        // אם יש שגיאה כאן, נדע מיד
-        throw new Error(`שגיאה בשליפת ספרים. סטטוס: ${barbersRes.status}`);
-      }
-      const barbersData = await barbersRes.json();
-      console.log('✓ ספרים נשלפו בהצלחה.');
-      if (barbersData.success) setBarbers(barbersData.data);
-
-      // שלב 2: שליפת משתמשים
-      console.log('2. שולף משתמשים...');
-      const usersRes = await fetch(`${serverBaseUrl}/api/admin/users`, {
-        headers,
-      });
-      if (!usersRes.ok) {
-        throw new Error(`שגיאה בשליפת משתמשים. סטטוס: ${usersRes.status}`);
-      }
-      const usersData = await usersRes.json();
-      console.log('✓ משתמשים נשלפו בהצלחה.');
-      if (usersData.success) setUsers(usersData.data);
-
-      // שלב 3: שליפת תורים
-      console.log('3. שולף תורים...');
-      const year = date.getFullYear();
-      const month = date.getMonth() + 1;
-      const appointmentsRes = await fetch(
-        `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
-        { headers }
-      );
-      if (!appointmentsRes.ok) {
-        throw new Error(`שגיאה בשליפת תורים. סטטוס: ${appointmentsRes.status}`);
-      }
-      const appointmentsData = await appointmentsRes.json();
-      console.log('✓ תורים נשלפו בהצלחה.');
-      if (appointmentsData.success) setAllAppointments(appointmentsData.data);
-
-      console.log('--- שליפת מידע לאדמין הושלמה בהצלחה ---');
-    } catch (error) {
-      // שגיאת ה-JSON Parse תופיע כאן, אבל עכשיו נדע בדיוק מאיפה היא הגיעה
-      console.error('Failed to fetch admin data:', error);
-      Alert.alert('שגיאה', `נכשל בטעינת המידע: ${error.message}`);
-    } finally {
-      setIsLoading(false);
-    }
-  };
   // const fetchData = async (date = new Date()) => {
   //   if (!token) return;
   //   setIsLoading(true);
   //   try {
+  //     const headers = {
+  //       'Content-Type': 'application/json',
+  //       Authorization: `Bearer ${token}`,
+  //     };
+
+  //     console.log('--- מתחיל שליפת מידע לאדמין ---');
+
+  //     // שלב 1: שליפת ספרים
+  //     console.log('1. שולף ספרים...');
+  //     const barbersRes = await fetch(`${serverBaseUrl}/api/barbers`, {
+  //       headers,
+  //     });
+  //     if (!barbersRes.ok) {
+  //       // אם יש שגיאה כאן, נדע מיד
+  //       throw new Error(`שגיאה בשליפת ספרים. סטטוס: ${barbersRes.status}`);
+  //     }
+  //     const barbersData = await barbersRes.json();
+  //     console.log('✓ ספרים נשלפו בהצלחה.');
+  //     if (barbersData.success) setBarbers(barbersData.data);
+
+  //     // שלב 2: שליפת משתמשים
+  //     console.log('2. שולף משתמשים...');
+  //     const usersRes = await fetch(`${serverBaseUrl}/api/admin/users`, {
+  //       headers,
+  //     });
+  //     if (!usersRes.ok) {
+  //       throw new Error(`שגיאה בשליפת משתמשים. סטטוס: ${usersRes.status}`);
+  //     }
+  //     const usersData = await usersRes.json();
+  //     console.log('✓ משתמשים נשלפו בהצלחה.');
+  //     if (usersData.success) setUsers(usersData.data);
+
+  //     // שלב 3: שליפת תורים
+  //     console.log('3. שולף תורים...');
   //     const year = date.getFullYear();
   //     const month = date.getMonth() + 1;
-
-  //     const [barberRes, usersRes, appointmentsRes] = await Promise.all([
-  //       fetch(`${serverBaseUrl}/api/barbers`, {
-  //         headers: { Authorization: `Bearer ${token}` },
-  //       }),
-  //       fetch(`${serverBaseUrl}/api/admin/users`, {
-  //         headers: { Authorization: `Bearer ${token}` },
-  //       }),
-  //       fetch(
-  //         `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
-  //         { headers: { Authorization: `Bearer ${token}` } }
-  //       ),
-  //     ]);
-
-  //     const barbersData = await barberRes.json();
-  //     const usersData = await usersRes.json();
+  //     const appointmentsRes = await fetch(
+  //       `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
+  //       { headers }
+  //     );
+  //     if (!appointmentsRes.ok) {
+  //       throw new Error(`שגיאה בשליפת תורים. סטטוס: ${appointmentsRes.status}`);
+  //     }
   //     const appointmentsData = await appointmentsRes.json();
-
-  //     if (barbersData.success) setBarbers(barbersData.data);
-  //     if (usersData.success) setUsers(usersData.data);
+  //     console.log('✓ תורים נשלפו בהצלחה.');
   //     if (appointmentsData.success) setAllAppointments(appointmentsData.data);
+
+  //     console.log('--- שליפת מידע לאדמין הושלמה בהצלחה ---');
   //   } catch (error) {
+  //     // שגיאת ה-JSON Parse תופיע כאן, אבל עכשיו נדע בדיוק מאיפה היא הגיעה
   //     console.error('Failed to fetch admin data:', error);
-  //     Alert.alert('שגיאה.', 'נכשל בטעינת המידע');
+  //     Alert.alert('שגיאה', `נכשל בטעינת המידע: ${error.message}`);
   //   } finally {
   //     setIsLoading(false);
   //   }
   // };
+
+  const fetchData = async (date = new Date()) => {
+    if (!token) return;
+    setIsLoading(true);
+    try {
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1;
+
+      const [barberRes, usersRes, appointmentsRes, servicesRes] =
+        await Promise.all([
+          fetch(`${serverBaseUrl}/api/barbers`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch(`${serverBaseUrl}/api/admin/users`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch(
+            `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          ),
+          fetch(`${serverBaseUrl}/api/admin/services`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        ]);
+
+      const barbersData = await barberRes.json();
+      const usersData = await usersRes.json();
+      const appointmentsData = await appointmentsRes.json();
+      const servicesData = await servicesRes.json();
+
+      if (barbersData.success) setBarbers(barbersData.data);
+      if (usersData.success) setUsers(usersData.data);
+      if (appointmentsData.success) setAllAppointments(appointmentsData.data);
+      if (servicesData.success) setAllServices(servicesData.data);
+    } catch (error) {
+      console.error('Failed to fetch admin data:', error);
+      Alert.alert('שגיאה.', 'נכשל בטעינת המידע');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useFocusEffect(
     React.useCallback(() => {
@@ -406,6 +429,88 @@ const AdminScreen = ({ navigation }) => {
     }
   };
 
+  const handleServiceSelection = (serviceId) => {
+    const currentServices = editableBarberDetails.services;
+    const isSelected = currentServices.includes(serviceId);
+    let newServices;
+    if (isSelected) {
+      newServices = currentServices.filter((id) => id !== serviceId);
+    } else {
+      newServices = [...currentServices, serviceId];
+    }
+    setEditableBarberDetails((prev) => ({ ...prev, services: newServices }));
+  };
+
+  const handleUpdateBarberDetails = async () => {
+    if (!selectedBarber) {
+      return Alert.alert('שגיאה', 'לא נבחר ספר לעריכה');
+    }
+    try {
+      const response = await fetch(
+        `${serverBaseUrl}/api/admin/barbers/${selectedBarber._id}/details`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(editableBarberDetails),
+        }
+      );
+
+      const data = await response.json();
+      if (response.ok && data.success) {
+        Alert.alert('הצלחה!', 'פרטי הספר עודכנו בהצלחה');
+        setIsEditBarberModalVisible(false);
+        fetchData();
+      } else {
+        throw new Error(data.message || 'Failed to update barber details.');
+      }
+    } catch (error) {
+      Alert.alert('שגיאה', error.message);
+    }
+  };
+
+  const handleChangeUserRole = async (userToUpdate, newRole) => {
+    Alert.alert(
+      'אישור שינוי תפקיד',
+      `האם אתה בטוח שברצונך לשנות את התפקיד של ${
+        userToUpdate.firstName || userToUpdate.phoneNumber
+      } ל- '${newRole}'?`,
+      [
+        { text: 'בטל', style: 'cancel' },
+        {
+          text: 'אשר',
+          onPress: async () => {
+            try {
+              const response = await fetch(
+                `${serverBaseUrl}/api/admin/users/${userToUpdate._id}/role`,
+                {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({ role: newRole }),
+                }
+              );
+              const data = await response.json();
+              if (response.ok && data.success) {
+                Alert.alert('הצלחה', 'התפקיד עודכן בהצלחה');
+                setIsUserDetailsModalVisible(false);
+                fetchData();
+              } else {
+                throw new Error(data.message || 'Failed to update role.');
+              }
+            } catch (error) {
+              Alert.alert('שגיאה', error.message);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // function to open modal
   const openLinkUserModal = (barber) => {
     setSelectedBarber(barber);
@@ -450,6 +555,16 @@ const AdminScreen = ({ navigation }) => {
     setIsDailyViewModalVisible(true);
   };
 
+  const openEditBarberModal = (barber) => {
+    setSelectedBarber(barber);
+    setEditableBarberDetails({
+      name: barber.name,
+      profileImageUrl: barber.profileImageUrl || '',
+      services: barber.services.map((s) => (typeof s === 'object' ? s._id : s)),
+    });
+    setIsEditBarberModalVisible(true);
+  };
+
   // Renderers function
   const renderBarberItem = ({ item }) => (
     <View style={styles.itemContainer}>
@@ -457,6 +572,12 @@ const AdminScreen = ({ navigation }) => {
       <Text style={styles.itemSubText}>
         משויך ל: {item.userAccount ? item.userAccount.phoneNumber : 'לא'}
       </Text>
+      <Pressable
+        style={styles.button}
+        onPress={() => openEditBarberModal(item)}
+      >
+        <Text style={styles.buttonText}>ערוך פרופיל</Text>
+      </Pressable>
       <Pressable style={styles.button} onPress={() => openLinkUserModal(item)}>
         <Text style={styles.buttonText}>שייך משתמש</Text>
       </Pressable>
@@ -501,7 +622,7 @@ const AdminScreen = ({ navigation }) => {
       <View style={[styles.dailyAppointmentItem, itemStyle]}>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Text style={[styles.dailyItemText, textStyle]}>
-            <Text style={{ fontWeight: 'bold' }}>{item}</Text> - {title}
+            <Text style={{ fontWeight: 'bold' }}>{time}</Text> - {title}
           </Text>
           <Text style={styles.dailyItemSubText}>{subtext}</Text>
         </View>
@@ -726,44 +847,6 @@ const AdminScreen = ({ navigation }) => {
       <Modal
         animationType="slide"
         transparent={true}
-        visible={isUserDetailsModalVisible}
-        onRequestClose={() => setIsUserDetailsModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>פרטי משתמש</Text>
-            {selectedUser && (
-              <>
-                <Text style={styles.detailText}>
-                  שם פרטי: {selectedUser.firstName}
-                </Text>
-                <Text style={styles.detailText}>
-                  שם משפחה: {selectedUser.lastName}
-                </Text>
-                <Text style={styles.detailText}>
-                  טלפון: {selectedUser.phoneNumber}
-                </Text>
-                <Text style={styles.detailText}>
-                  תפקיד: {selectedUser.role}
-                </Text>
-                <Text style={styles.detailText}>
-                  ביטולים: {selectedUser.cancellationCount}
-                </Text>
-              </>
-            )}
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsUserDetailsModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>סגור</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        animationType="slide"
-        transparent={true}
         visible={isSettingsModalVisible}
         onRequestClose={() => setIsSettingsModalVisible(false)}
       >
@@ -943,6 +1026,120 @@ const AdminScreen = ({ navigation }) => {
             <Pressable
               style={[styles.button, styles.closeButton]}
               onPress={() => setIsDailyViewModalVisible(false)}
+            >
+              <Text style={styles.buttonText}>סגור</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={isEditBarberModalVisible} transparent={true}>
+        <View style={styles.modalContainer}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>עריכת פרופיל</Text>
+            <ScrollView>
+              <Text style={styles.label}>שם הספר</Text>
+              <TextInput
+                style={styles.input}
+                value={editableBarberDetails.name}
+                onChangeText={(text) =>
+                  setEditableBarberDetails((p) => ({ ...p, name: text }))
+                }
+              />
+
+              <Text style={styles.label}>קישור לתמונת פרופיל</Text>
+              <TextInput
+                style={styles.input}
+                value={editableBarberDetails.profileImageUrl}
+                onChangeText={(text) =>
+                  setEditableBarberDetails((p) => ({
+                    ...p,
+                    profileImageUrl: text,
+                  }))
+                }
+              />
+
+              <Text style={styles.label}>שירותים שהספר מבצע</Text>
+              {allServices.map((service) => (
+                <Checkbox
+                  key={service._id}
+                  label={`${service.name} (${service.price}₪)`}
+                  value={editableBarberDetails.services.includes(service._id)}
+                  onValueChange={() => handleServiceSelection(service._id)}
+                />
+              ))}
+            </ScrollView>
+            <Pressable
+              style={[styles.button, styles.saveButton]}
+              onPress={handleUpdateBarberDetails}
+            >
+              <Text style={styles.buttonText}>שמור שינויים</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.button, styles.cancelButton]}
+              onPress={() => setIsEditBarberModalVisible(false)}
+            >
+              <Text style={styles.buttonText}>בטל</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={isUserDetailsModalVisible}
+        onRequestClose={() => setIsUserDetailsModalVisible(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>פרטי משתמש</Text>
+            {selectedUser && (
+              <>
+                <Text style={styles.detailText}>
+                  שם פרטי: {selectedUser.firstName}
+                </Text>
+                <Text style={styles.detailText}>
+                  שם משפחה: {selectedUser.lastName}
+                </Text>
+                <Text style={styles.detailText}>
+                  טלפון: {selectedUser.phoneNumber}
+                </Text>
+                <Text style={styles.detailText}>
+                  תפקיד: {selectedUser.role}
+                </Text>
+                <Text style={styles.detailText}>
+                  ביטולים: {selectedUser.cancellationCount}
+                </Text>
+                <Text style={styles.label}>שנה תפקיד</Text>
+                <View style={styles.pickerContainer}>
+                  {['client', 'barber', 'admin'].map((role) => (
+                    <Pressable
+                      key={role}
+                      style={[
+                        styles.pickerButton,
+                        selectedUser.role === role &&
+                          styles.pickerButtonSelected,
+                      ]}
+                      onPress={() => handleChangeUserRole(selectedUser, role)}
+                    >
+                      <Text
+                        style={[
+                          styles.pickerButtonText,
+                          selectedUser.role === role &&
+                            styles.pickerButtonTextSelected,
+                        ]}
+                      >
+                        {role}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            )}
+            <Pressable
+              style={[styles.button, styles.closeButton]}
+              onPress={() => setIsUserDetailsModalVisible(false)}
             >
               <Text style={styles.buttonText}>סגור</Text>
             </Pressable>
@@ -1167,6 +1364,22 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     margin: 10,
     alignItems: 'center',
+  },
+  checkboxBase: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  checkboxLabel: { fontSize: 16, flex: 1, marginRight: 10 },
+  checkboxChecked: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    backgroundColor: '#007AFF',
+    borderWidth: 2,
+    borderColor: 'white',
   },
 });
 

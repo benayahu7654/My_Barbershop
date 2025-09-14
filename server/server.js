@@ -579,6 +579,82 @@ app.get(
   }
 );
 
+// Admin Endpoint to update a user's role
+app.put(
+  '/api/admin/users/:id/role',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { role } = req.body;
+      if (!role || !['client', 'admin', 'barber'].includes(role)) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'A valid role is required.' });
+      }
+
+      const user = await User.findByIdAndUpdate(
+        req.params.id,
+        { role },
+        { new: true }
+      );
+
+      if (!user) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User not found.' });
+      }
+      res.status(200).json({
+        success: true,
+        message: 'User role updated successfully!',
+        data: user,
+      });
+    } catch (error) {
+      console.error('Error updating user role:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin Endpoint to update a barber's details (including services and profile image)
+app.put(
+  '/api/admin/barbers/:id/details',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { name, profileImageUrl, services } = req.body;
+
+      const updateData = {};
+      if (name !== undefined) updateData.name = name;
+      if (profileImageUrl !== undefined)
+        updateData.profileImageUrl = profileImageUrl;
+      if (services && Array.isArray(services)) {
+        updateData.services = services;
+      }
+
+      const barber = await Barber.findByIdAndUpdate(req.params.id, updateData, {
+        new: true,
+      });
+
+      if (!barber) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+
+      res.status(200).json({
+        success: true,
+        message: 'Barber details updated successfully!',
+        data: barber,
+      });
+    } catch (error) {
+      console.error('Error updating barber details:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+//====================================================================
+
 // Endpoint to get all services provided by a SPECIFIC barber
 app.get('/api/barbers/:id/services', async (req, res) => {
   try {
