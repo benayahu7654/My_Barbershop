@@ -157,12 +157,10 @@ app.post(
       const { name, description, price, durationInMinutes } = req.body;
 
       if (!name || !price || !durationInMinutes) {
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: 'Name, price, and duration are required.',
-          });
+        return res.status(400).json({
+          success: false,
+          message: 'Name, price, and duration are required.',
+        });
       }
 
       const newService = new Service({
@@ -173,13 +171,11 @@ app.post(
       });
 
       await newService.save();
-      res
-        .status(201)
-        .json({
-          success: true,
-          message: 'Service created successfully!',
-          data: newService,
-        });
+      res.status(201).json({
+        success: true,
+        message: 'Service created successfully!',
+        data: newService,
+      });
     } catch (error) {
       res
         .status(500)
@@ -205,13 +201,11 @@ app.put(
           .json({ success: false, message: 'Service not found.' });
       }
 
-      res
-        .status(200)
-        .json({
-          success: true,
-          message: 'Service updated successfully!',
-          data: service,
-        });
+      res.status(200).json({
+        success: true,
+        message: 'Service updated successfully!',
+        data: service,
+      });
     } catch (error) {
       res
         .status(500)
@@ -236,20 +230,16 @@ app.put(
       service.isActive = !service.isActive;
       await service.save();
 
-      res
-        .status(200)
-        .json({
-          success: true,
-          message: `Service status changed to ${service.isActive}`,
-          data: service,
-        });
+      res.status(200).json({
+        success: true,
+        message: `Service status changed to ${service.isActive}`,
+        data: service,
+      });
     } catch (error) {
-      res
-        .status(500)
-        .json({
-          success: false,
-          message: 'Server error toggling service status.',
-        });
+      res.status(500).json({
+        success: false,
+        message: 'Server error toggling service status.',
+      });
     }
   }
 );
@@ -431,7 +421,6 @@ app.put(
 );
 
 // Admin Endpoint to update a barber's working hours (Protected)
-
 app.put(
   '/api/admin/barbers/:barberId/working-hours',
   [authMiddleware, adminMiddleware],
@@ -589,6 +578,26 @@ app.get(
     }
   }
 );
+
+// Endpoint to get all services provided by a SPECIFIC barber
+app.get('/api/barbers/:id/services', async (req, res) => {
+  try {
+    const barber = await Barber.findById(req.params.id).populate({
+      path: 'services',
+      match: { isActive: true },
+    });
+    if (!barber) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Barber not found.' });
+    }
+
+    res.status(200).json({ success: true, data: barber.services });
+  } catch (error) {
+    console.error('Error fetching services for barber:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
 
 // Endpoint to get the logged-in user's appointments (Protected)
 app.get(

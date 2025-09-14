@@ -30,11 +30,13 @@ const userSchema = new mongoose.Schema(
         message: (props) => `You must accept the terms and conditions!`,
       },
     },
+
     role: {
       type: String,
       enum: ['client', 'barber', 'admin'],
       default: 'client',
     },
+
     cancellationCount: {
       type: Number,
       default: 0,

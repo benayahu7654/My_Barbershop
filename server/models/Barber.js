@@ -47,6 +47,15 @@ const barberSchema = new mongoose.Schema(
       default: 15,
       enum: [15, 30, 45, 60],
     },
+
+    profileImageUrl: {
+      type: String,
+      default: '',
+    },
+    galleryImageUrls: {
+      type: [String],
+      default: [],
+    },
   },
   { timestamps: true }
 );
