@@ -27,12 +27,14 @@ const Checkbox = ({ label, value, onValueChange }) => (
 );
 
 const AdminScreen = ({ navigation }) => {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [barbers, setBarbers] = useState([]);
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [allAppointments, setAllAppointments] = useState([]);
+  const [allServices, setAllServices] = useState([]);
 
-  //state to mange modals
+  // States for modals
   const [isLinkUserModalVisible, setIsLinkUserModalVisible] = useState(false);
   const [isHoursModalVisible, setIsHoursModalVisible] = useState(false);
   const [isAddBarberModalVisible, setIsAddBarberModalVisible] = useState(false);
@@ -41,11 +43,14 @@ const AdminScreen = ({ navigation }) => {
   const [isSettingsModalVisible, setIsSettingsModalVisible] = useState(false);
   const [isBlockTimeModalVisible, setIsBlockTimeModalVisible] = useState(false);
   const [isDailyViewModalVisible, setIsDailyViewModalVisible] = useState(false);
+  const [isEditBarberModalVisible, setIsEditBarberModalVisible] =
+    useState(false);
 
-  // state for selected items and forms
+  // States for selected items and form data
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [selectedUser, setSelectedUser] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
+  const [dailyAppointments, setDailyAppointments] = useState([]);
 
   const [editableWorkingHours, setEditableWorkingHours] = useState([]);
   const [newBarberName, setNewBarberName] = useState('');
@@ -53,83 +58,16 @@ const AdminScreen = ({ navigation }) => {
     bookingAdvanceDays: '14',
     slotInterval: '15',
   });
-  const [allAppointments, setAllAppointments] = useState([]);
-  const [dailyAppointments, setDailyAppointments] = useState([]);
   const [blockDetails, setBlockDetails] = useState({
     title: '',
     startTime: '12:00',
     endTime: '13:00',
   });
-
-  const [isEditBarberModalVisible, setIsEditBarberModalVisible] =
-    useState(false);
-  const [allServices, setAllServices] = useState([]);
   const [editableBarberDetails, setEditableBarberDetails] = useState({
     name: '',
     profileImageUrl: '',
     services: [],
   });
-
-  // const fetchData = async (date = new Date()) => {
-  //   if (!token) return;
-  //   setIsLoading(true);
-  //   try {
-  //     const headers = {
-  //       'Content-Type': 'application/json',
-  //       Authorization: `Bearer ${token}`,
-  //     };
-
-  //     console.log('--- מתחיל שליפת מידע לאדמין ---');
-
-  //     // שלב 1: שליפת ספרים
-  //     console.log('1. שולף ספרים...');
-  //     const barbersRes = await fetch(`${serverBaseUrl}/api/barbers`, {
-  //       headers,
-  //     });
-  //     if (!barbersRes.ok) {
-  //       // אם יש שגיאה כאן, נדע מיד
-  //       throw new Error(`שגיאה בשליפת ספרים. סטטוס: ${barbersRes.status}`);
-  //     }
-  //     const barbersData = await barbersRes.json();
-  //     console.log('✓ ספרים נשלפו בהצלחה.');
-  //     if (barbersData.success) setBarbers(barbersData.data);
-
-  //     // שלב 2: שליפת משתמשים
-  //     console.log('2. שולף משתמשים...');
-  //     const usersRes = await fetch(`${serverBaseUrl}/api/admin/users`, {
-  //       headers,
-  //     });
-  //     if (!usersRes.ok) {
-  //       throw new Error(`שגיאה בשליפת משתמשים. סטטוס: ${usersRes.status}`);
-  //     }
-  //     const usersData = await usersRes.json();
-  //     console.log('✓ משתמשים נשלפו בהצלחה.');
-  //     if (usersData.success) setUsers(usersData.data);
-
-  //     // שלב 3: שליפת תורים
-  //     console.log('3. שולף תורים...');
-  //     const year = date.getFullYear();
-  //     const month = date.getMonth() + 1;
-  //     const appointmentsRes = await fetch(
-  //       `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
-  //       { headers }
-  //     );
-  //     if (!appointmentsRes.ok) {
-  //       throw new Error(`שגיאה בשליפת תורים. סטטוס: ${appointmentsRes.status}`);
-  //     }
-  //     const appointmentsData = await appointmentsRes.json();
-  //     console.log('✓ תורים נשלפו בהצלחה.');
-  //     if (appointmentsData.success) setAllAppointments(appointmentsData.data);
-
-  //     console.log('--- שליפת מידע לאדמין הושלמה בהצלחה ---');
-  //   } catch (error) {
-  //     // שגיאת ה-JSON Parse תופיע כאן, אבל עכשיו נדע בדיוק מאיפה היא הגיעה
-  //     console.error('Failed to fetch admin data:', error);
-  //     Alert.alert('שגיאה', `נכשל בטעינת המידע: ${error.message}`);
-  //   } finally {
-  //     setIsLoading(false);
-  //   }
-  // };
 
   const fetchData = async (date = new Date()) => {
     if (!token) return;
@@ -432,12 +370,9 @@ const AdminScreen = ({ navigation }) => {
   const handleServiceSelection = (serviceId) => {
     const currentServices = editableBarberDetails.services;
     const isSelected = currentServices.includes(serviceId);
-    let newServices;
-    if (isSelected) {
-      newServices = currentServices.filter((id) => id !== serviceId);
-    } else {
-      newServices = [...currentServices, serviceId];
-    }
+    const newServices = isSelected
+      ? currentServices.filter((id) => id !== serviceId)
+      : [...currentServices, serviceId];
     setEditableBarberDetails((prev) => ({ ...prev, services: newServices }));
   };
 
@@ -566,32 +501,44 @@ const AdminScreen = ({ navigation }) => {
   };
 
   // Renderers function
+  // const renderBarberItem = ({ item }) => (
+  //   <View style={styles.itemContainer}>
+  //     <Text style={styles.itemName}>{item.name}</Text>
+  //     <Text style={styles.itemSubText}>
+  //       משויך ל: {item.userAccount ? item.userAccount.phoneNumber : 'לא'}
+  //     </Text>
+  //     <Pressable
+  //       style={styles.button}
+  //       onPress={() => openEditBarberModal(item)}
+  //     >
+  //       <Text style={styles.buttonText}>ערוך פרופיל</Text>
+  //     </Pressable>
+  //     <Pressable style={styles.button} onPress={() => openLinkUserModal(item)}>
+  //       <Text style={styles.buttonText}>שייך משתמש</Text>
+  //     </Pressable>
+  //     <Pressable
+  //       style={[styles.button, { backgroundColor: '#34C759' }]}
+  //       onPress={() => openHoursModal(item)}
+  //     >
+  //       <Text style={styles.buttonText}>נהל שעות</Text>
+  //     </Pressable>
+  //     <Pressable
+  //       style={[styles.button, { backgroundColor: '#5E5CE6' }]}
+  //       onPress={() => openSettingsModal(item)}
+  //     >
+  //       <Text style={styles.buttonText}>הגדרות</Text>
+  //     </Pressable>
+  //   </View>
+  // );
+
   const renderBarberItem = ({ item }) => (
     <View style={styles.itemContainer}>
       <Text style={styles.itemName}>{item.name}</Text>
-      <Text style={styles.itemSubText}>
-        משויך ל: {item.userAccount ? item.userAccount.phoneNumber : 'לא'}
-      </Text>
       <Pressable
         style={styles.button}
         onPress={() => openEditBarberModal(item)}
       >
-        <Text style={styles.buttonText}>ערוך פרופיל</Text>
-      </Pressable>
-      <Pressable style={styles.button} onPress={() => openLinkUserModal(item)}>
-        <Text style={styles.buttonText}>שייך משתמש</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.button, { backgroundColor: '#34C759' }]}
-        onPress={() => openHoursModal(item)}
-      >
-        <Text style={styles.buttonText}>נהל שעות</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.button, { backgroundColor: '#5E5CE6' }]}
-        onPress={() => openSettingsModal(item)}
-      >
-        <Text style={styles.buttonText}>הגדרות</Text>
+        <Text style={styles.buttonText}>ערוך פרופיל ושירותים</Text>
       </Pressable>
     </View>
   );
@@ -673,10 +620,10 @@ const AdminScreen = ({ navigation }) => {
       <View style={styles.listSection}>
         <Text style={styles.sectionTitle}>יומן תורים</Text>
         <Calendar
-          markedDates={markedDates}
-          markingType={'multi-dot'}
           onDayPress={openDailyViewModal}
           onMonthChange={(month) => fetchData(new Date(month.dateString))}
+          markedDates={markedDates}
+          markingType={'multi-dot'}
         />
       </View>
 
@@ -1095,18 +1042,15 @@ const AdminScreen = ({ navigation }) => {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>פרטי משתמש</Text>
             {selectedUser && (
-              <>
+              <ScrollView>
                 <Text style={styles.detailText}>
-                  שם פרטי: {selectedUser.firstName}
-                </Text>
-                <Text style={styles.detailText}>
-                  שם משפחה: {selectedUser.lastName}
+                  שם: {selectedUser.firstName} {selectedUser.lastName}
                 </Text>
                 <Text style={styles.detailText}>
                   טלפון: {selectedUser.phoneNumber}
                 </Text>
                 <Text style={styles.detailText}>
-                  תפקיד: {selectedUser.role}
+                  תפקיד נוכחי: {selectedUser.role}
                 </Text>
                 <Text style={styles.detailText}>
                   ביטולים: {selectedUser.cancellationCount}
@@ -1135,10 +1079,10 @@ const AdminScreen = ({ navigation }) => {
                     </Pressable>
                   ))}
                 </View>
-              </>
+              </ScrollView>
             )}
             <Pressable
-              style={[styles.button, styles.closeButton]}
+              style={[styles.button, styles.cancelButton]}
               onPress={() => setIsUserDetailsModalVisible(false)}
             >
               <Text style={styles.buttonText}>סגור</Text>
@@ -1151,79 +1095,6 @@ const AdminScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F0F4F7' },
-  centerContent: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginVertical: 20,
-  },
-  listSection: {
-    marginBottom: 20,
-    paddingHorizontal: 10,
-  },
-  sectionTitle: {
-    fontSize: 22,
-    fontWeight: '600',
-    marginBottom: 10,
-    textAlign: 'right',
-    paddingHorizontal: 10,
-  },
-  itemContainer: {
-    backgroundColor: 'white',
-    borderRadius: 8,
-    padding: 15,
-    marginHorizontal: 5,
-    marginBottom: 10,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    minWidth: 150,
-  },
-  itemName: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    textAlign: 'right',
-  },
-  itemSubText: {
-    fontSize: 14,
-    color: 'gray',
-    textAlign: 'right',
-    marginTop: 4,
-  },
-  button: {
-    backgroundColor: '#007AFF',
-    borderRadius: 20,
-    paddingVertical: 8,
-    marginTop: 10,
-  },
-  buttonText: {
-    color: 'white',
-    textAlign: 'center',
-    fontWeight: 'bold',
-  },
-  modalContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-  },
-  modalContent: {
-    backgroundColor: 'white',
-    borderRadius: 20,
-    padding: 20,
-    width: '90%',
-    maxHeight: '80%',
-    elevation: 5,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 15,
-    textAlign: 'center',
-  },
   modalItem: {
     padding: 15,
     borderBottomWidth: 1,
@@ -1258,12 +1129,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginHorizontal: 5,
   },
-  sectionHeader: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-  },
+
   addButton: {
     backgroundColor: '#007AFF',
     paddingVertical: 6,
@@ -1275,34 +1141,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
   },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    padding: 12,
-    width: '100%',
-    marginTop: 10,
-    marginBottom: 20,
-    textAlign: 'right',
-    fontSize: 16,
-  },
-  detailText: {
-    fontSize: 18,
-    textAlign: 'right',
-    marginBottom: 10,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: '500',
-    textAlign: 'right',
-    marginTop: 15,
-    marginBottom: 5,
-  },
-  pickerContainer: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-around',
-    marginBottom: 20,
-  },
+
   pickerButton: {
     flex: 1,
     paddingVertical: 10,
@@ -1312,23 +1151,139 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 5,
   },
-  pickerButtonSelected: {
-    backgroundColor: '#007AFF',
-  },
-  pickerButtonText: {
-    color: '#007AFF',
-    fontSize: 16,
-  },
-  pickerButtonTextSelected: {
-    color: 'white',
-    fontWeight: 'bold',
-  },
+
   timeRow: {
     flexDirection: 'row-reverse',
     justifyContent: 'space-around',
     alignItems: 'center',
     marginVertical: 10,
   },
+
+  dailyItemSubText: { fontSize: 12, color: 'gray', textAlign: 'right' },
+
+  safeArea: { flex: 1, backgroundColor: '#F0F4F7' },
+  centerContent: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  title: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginVertical: 20,
+  },
+  mainAdminButton: {
+    backgroundColor: '#5E5CE6',
+    padding: 15,
+    borderRadius: 10,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  listSection: { marginBottom: 20, paddingHorizontal: 10 },
+  sectionHeader: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+  },
+
+  sectionTitle: {
+    fontSize: 22,
+    fontWeight: '600',
+    marginBottom: 10,
+    textAlign: 'right',
+    paddingHorizontal: 10,
+  },
+  itemContainer: {
+    backgroundColor: 'white',
+    borderRadius: 8,
+    padding: 15,
+    marginHorizontal: 5,
+    marginBottom: 10,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+    minWidth: 150,
+  },
+  itemName: { fontSize: 18, fontWeight: 'bold', textAlign: 'right' },
+  itemSubText: {
+    fontSize: 14,
+    color: 'gray',
+    textAlign: 'right',
+    marginTop: 4,
+  },
+  button: {
+    backgroundColor: '#007AFF',
+    borderRadius: 20,
+    paddingVertical: 10,
+    marginTop: 10,
+    alignItems: 'center',
+  },
+  buttonText: {
+    color: 'white',
+    textAlign: 'center',
+    fontWeight: 'bold',
+    fontSize: 16,
+  },
+
+  modalContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  modalContent: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 20,
+    width: '90%',
+    maxHeight: '80%',
+    elevation: 5,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 15,
+    textAlign: 'center',
+  },
+  cancelButton: { backgroundColor: '#FF3B30', marginTop: 10 },
+  saveButton: { backgroundColor: '#34C759' },
+  input: {
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 8,
+    padding: 12,
+    width: '100%',
+    marginTop: 5,
+    marginBottom: 15,
+    textAlign: 'right',
+    fontSize: 16,
+  },
+  detailText: { fontSize: 18, textAlign: 'right', marginBottom: 10 },
+  label: {
+    fontSize: 16,
+    fontWeight: '500',
+    textAlign: 'right',
+    marginTop: 10,
+    marginBottom: 5,
+  },
+  pickerContainer: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-around',
+    marginBottom: 10,
+  },
+
+  pickerButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 5,
+  },
+  pickerButtonSelected: { backgroundColor: '#007AFF' },
+  pickerButtonText: { color: '#007AFF', fontSize: 16 },
+  pickerButtonTextSelected: { color: 'white', fontWeight: 'bold' },
   dailyAppointmentItem: {
     padding: 10,
     borderBottomWidth: 1,
@@ -1338,7 +1293,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   dailyItemText: { fontSize: 16, textAlign: 'right' },
-  dailyItemSubText: { fontSize: 12, color: 'gray', textAlign: 'right' },
+
+  dailyItemSubText: {
+    fontSize: 12,
+    color: 'gray',
+    textAlign: 'right',
+    marginTop: 2,
+  },
   dailyCancelButton: {
     backgroundColor: '#FF3B30',
     paddingVertical: 8,
@@ -1346,31 +1307,16 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     marginLeft: 10,
   },
-  cancelButtonText: {
-    color: 'white',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  blockedTimeItem: {
-    backgroundColor: '#f0f0f0',
-  },
-  blockedTimeText: {
-    color: '#888',
-    fontStyle: 'italic',
-  },
-  mainAdminButton: {
-    backgroundColor: '#007AFF',
-    padding: 15,
-    borderRadius: 10,
-    margin: 10,
-    alignItems: 'center',
-  },
+  cancelButtonText: { color: 'white', fontSize: 12, fontWeight: 'bold' },
+  blockedTimeItem: { backgroundColor: '#f0f0f0' },
+
+  blockedTimeText: { color: '#888', fontStyle: 'italic' },
   checkboxBase: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#f0f0f0',
   },
   checkboxLabel: { fontSize: 16, flex: 1, marginRight: 10 },
   checkboxChecked: {
@@ -1378,8 +1324,6 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 4,
     backgroundColor: '#007AFF',
-    borderWidth: 2,
-    borderColor: 'white',
   },
 });
 

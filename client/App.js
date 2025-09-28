@@ -1,9 +1,10 @@
-// client/App.js
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import Toast from 'react-native-toast-message';
+import { AuthProvider } from './context/AuthContext';
+import { LocaleConfig } from 'react-native-calendars';
 
-// Hebrew Calendar Settings
 LocaleConfig.locales['he'] = {
   monthNames: [
     'ינואר',
@@ -34,12 +35,11 @@ LocaleConfig.locales['he'] = {
     'דצמ׳',
   ],
   dayNames: ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'],
-  dayNamesShort: ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'שבת'],
+  dayNamesShort: ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'],
   today: 'היום',
 };
 LocaleConfig.defaultLocale = 'he';
 
-// import screens
 import HomeScreen from './pages/HomeScreen';
 import LoginScreen from './pages/LoginScreen';
 import SignUpScreen from './pages/SignUpScreen';
@@ -51,21 +51,25 @@ import MyAppointmentsScreen from './pages/MyAppointmentsScreen';
 import AdminScreen from './pages/AdminScreen';
 import ManageServicesScreen from './pages/ManageServicesScreen';
 
-// import Auth Provider
-import { AuthProvider } from './context/AuthContext';
-import { LocaleConfig } from 'react-native-calendars';
-
 const Stack = createNativeStackNavigator();
 
 export default function App() {
   return (
     <AuthProvider>
       <NavigationContainer>
-        <Stack.Navigator initialRouteName="Home">
+        <Stack.Navigator
+          initialRouteName="Home"
+          screenOptions={{
+            headerStyle: { backgroundColor: '#121212' },
+            headerTintColor: '#FFFFFF',
+            headerTitleStyle: { fontWeight: 'bold' },
+            headerBackTitleVisible: false,
+          }}
+        >
           <Stack.Screen
             name="Home"
             component={HomeScreen}
-            options={{ title: 'מסך הבית' }}
+            options={{ headerShown: false }}
           />
           <Stack.Screen
             name="Login"
@@ -93,11 +97,6 @@ export default function App() {
             options={{ title: 'בחירת שירות' }}
           />
           <Stack.Screen
-            name="Booking"
-            component={BookingScreen}
-            options={{ title: 'בחירת תאריך ושעה' }}
-          />
-          <Stack.Screen
             name="MyAppointments"
             component={MyAppointmentsScreen}
             options={{ title: 'התורים שלי' }}
@@ -112,8 +111,21 @@ export default function App() {
             component={ManageServicesScreen}
             options={{ title: 'ניהול שירותים' }}
           />
+
+          <Stack.Screen
+            name="Booking"
+            component={BookingScreen}
+            options={{
+              title: 'הזמנת תור חדש',
+              headerStyle: {
+                backgroundColor: '#000000',
+              },
+            }}
+          />
         </Stack.Navigator>
       </NavigationContainer>
+
+      <Toast />
     </AuthProvider>
   );
 }
