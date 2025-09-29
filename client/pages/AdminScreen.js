@@ -1,317 +1,264 @@
-// client/pages/AdminScreen.js
-import React, { useState, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  FlatList,
-  ActivityIndicator,
-  Pressable,
+  Card,
+  Title,
+  Paragraph,
+  Button,
+  FAB,
+  Portal,
   Modal,
-  Alert,
-  Switch,
   TextInput,
-  ScrollView,
-} from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import { useFocusEffect } from '@react-navigation/native';
-import { serverBaseUrl } from '../config/api';
+  ActivityIndicator,
+  Text,
+  useTheme,
+} from 'react-native-paper';
 import { Calendar } from 'react-native-calendars';
-
-const Checkbox = ({ label, value, onValueChange }) => (
-  <Pressable style={styles.checkboxBase} onPress={onValueChange}>
-    {value && <View style={styles.checkboxChecked} />}
-    <Text style={styles.checkboxLabel}>{label}</Text>
-  </Pressable>
-);
+import { useFocusEffect } from '@react-navigation/native';
+import {
+  format,
+  startOfWeek,
+  endOfWeek,
+  isWithinInterval,
+  isSameDay,
+  startOfMonth,
+} from 'date-fns';
+import DatePicker from 'react-native-date-picker';
+import Toast from 'react-native-toast-message';
+import { useAuth } from '../context/AuthContext';
+import { serverBaseUrl } from '../config/api';
 
 const AdminScreen = ({ navigation }) => {
+  const { colors } = useTheme();
   const { token } = useAuth();
+  const styles = useMemo(() => dynamicStyles(colors), [colors]);
+
+  // --- State Management ---
+  const [stats, setStats] = useState({
+    today: 0,
+    week: 0,
+    income: '0',
+    clients: 0,
+  });
+  const [appointments, setAppointments] = useState([]);
   const [barbers, setBarbers] = useState([]);
-  const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [allAppointments, setAllAppointments] = useState([]);
-  const [allServices, setAllServices] = useState([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // States for modals
-  const [isLinkUserModalVisible, setIsLinkUserModalVisible] = useState(false);
-  const [isHoursModalVisible, setIsHoursModalVisible] = useState(false);
-  const [isAddBarberModalVisible, setIsAddBarberModalVisible] = useState(false);
-  const [isUserDetailsModalVisible, setIsUserDetailsModalVisible] =
-    useState(false);
-  const [isSettingsModalVisible, setIsSettingsModalVisible] = useState(false);
-  const [isBlockTimeModalVisible, setIsBlockTimeModalVisible] = useState(false);
-  const [isDailyViewModalVisible, setIsDailyViewModalVisible] = useState(false);
-  const [isEditBarberModalVisible, setIsEditBarberModalVisible] =
-    useState(false);
+  // ניהול תאריכים
+  const [currentMonth, setCurrentMonth] = useState(startOfMonth(new Date()));
+  const [selectedDate, setSelectedDate] = useState(new Date());
 
-  // States for selected items and form data
-  const [selectedBarber, setSelectedBarber] = useState(null);
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [selectedDate, setSelectedDate] = useState(null);
-  const [dailyAppointments, setDailyAppointments] = useState([]);
+  // *** שינוי 1: הוספת מפתח רענון ***
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const [editableWorkingHours, setEditableWorkingHours] = useState([]);
-  const [newBarberName, setNewBarberName] = useState('');
-  const [editableSettings, setEditableSettings] = useState({
-    bookingAdvanceDays: '14',
-    slotInterval: '15',
-  });
-  const [blockDetails, setBlockDetails] = useState({
-    title: '',
-    startTime: '12:00',
-    endTime: '13:00',
-  });
-  const [editableBarberDetails, setEditableBarberDetails] = useState({
-    name: '',
-    profileImageUrl: '',
-    services: [],
-  });
+  // Block Time Modal State
+  const [blockModalVisible, setBlockModalVisible] = useState(false);
+  const [blockDate, setBlockDate] = useState(new Date());
+  const [startTime, setStartTime] = useState(new Date());
+  const [endTime, setEndTime] = useState(new Date());
+  const [isStartTimePickerOpen, setStartTimePickerOpen] = useState(false);
+  const [isEndTimePickerOpen, setEndTimePickerOpen] = useState(false);
+  const [blockReason, setBlockReason] = useState('');
+  const [selectedBarberForBlock, setSelectedBarberForBlock] = useState(null);
 
-  const fetchData = async (date = new Date()) => {
-    if (!token) return;
-    setIsLoading(true);
-    try {
-      const year = date.getFullYear();
-      const month = date.getMonth() + 1;
-
-      const [barberRes, usersRes, appointmentsRes, servicesRes] =
-        await Promise.all([
-          fetch(`${serverBaseUrl}/api/barbers`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch(`${serverBaseUrl}/api/admin/users`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch(
-            `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
-            { headers: { Authorization: `Bearer ${token}` } }
-          ),
-          fetch(`${serverBaseUrl}/api/admin/services`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        ]);
-
-      const barbersData = await barberRes.json();
-      const usersData = await usersRes.json();
-      const appointmentsData = await appointmentsRes.json();
-      const servicesData = await servicesRes.json();
-
-      if (barbersData.success) setBarbers(barbersData.data);
-      if (usersData.success) setUsers(usersData.data);
-      if (appointmentsData.success) setAllAppointments(appointmentsData.data);
-      if (servicesData.success) setAllServices(servicesData.data);
-    } catch (error) {
-      console.error('Failed to fetch admin data:', error);
-      Alert.alert('שגיאה.', 'נכשל בטעינת המידע');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  // --- Data Fetching Logic ---
   useFocusEffect(
-    React.useCallback(() => {
-      fetchData();
-    }, [token])
+    useCallback(() => {
+      const loadData = async () => {
+        if (!token) return;
+        setIsLoading(true);
+        try {
+          const year = currentMonth.getFullYear();
+          const month = currentMonth.getMonth() + 1;
+
+          const [usersRes, appointmentsRes, servicesRes, barbersRes] =
+            await Promise.all([
+              fetch(`${serverBaseUrl}/api/admin/users`, {
+                headers: { Authorization: `Bearer ${token}` },
+              }),
+              fetch(
+                `${serverBaseUrl}/api/admin/appointments?year=${year}&month=${month}`,
+                { headers: { Authorization: `Bearer ${token}` } }
+              ),
+              fetch(`${serverBaseUrl}/api/admin/services`, {
+                headers: { Authorization: `Bearer ${token}` },
+              }),
+              fetch(`${serverBaseUrl}/api/barbers`, {
+                headers: { Authorization: `Bearer ${token}` },
+              }),
+            ]);
+
+          if (
+            !usersRes.ok ||
+            !appointmentsRes.ok ||
+            !servicesRes.ok ||
+            !barbersRes.ok
+          ) {
+            throw new Error('Network response was not ok.');
+          }
+
+          const usersData = await usersRes.json();
+          const appointmentsData = await appointmentsRes.json();
+          const servicesData = await servicesRes.json();
+          const barbersData = await barbersRes.json();
+
+          if (barbersData.success) setBarbers(barbersData.data);
+
+          if (
+            usersData.success &&
+            appointmentsData.success &&
+            servicesData.success
+          ) {
+            const allAppointments = appointmentsData.data;
+            setAppointments(allAppointments);
+
+            // חישוב סטטיסטיקות
+            const today = new Date();
+            const startOfCurrentWeek = startOfWeek(today, { weekStartsOn: 0 });
+            const endOfCurrentWeek = endOfWeek(today, { weekStartsOn: 0 });
+
+            const todayAppointments = allAppointments.filter(
+              (app) =>
+                isSameDay(new Date(app.startTime), today) &&
+                app.type === 'booking'
+            ).length;
+
+            const weekAppointments = allAppointments.filter(
+              (app) =>
+                isWithinInterval(new Date(app.startTime), {
+                  start: startOfCurrentWeek,
+                  end: endOfCurrentWeek,
+                }) && app.type === 'booking'
+            ).length;
+
+            const monthlyIncome = allAppointments.reduce((sum, app) => {
+              if (
+                app.service &&
+                app.status === 'scheduled' &&
+                app.type === 'booking'
+              ) {
+                const serviceId = app.service._id || app.service;
+                const serviceDetails = servicesData.data.find(
+                  (s) => s._id === serviceId
+                );
+                return sum + (serviceDetails?.price || 0);
+              }
+              return sum;
+            }, 0);
+
+            setStats({
+              today: todayAppointments,
+              week: weekAppointments,
+              income: monthlyIncome.toLocaleString('he-IL', {
+                style: 'currency',
+                currency: 'ILS',
+              }),
+              clients: usersData.count,
+            });
+          } else {
+            throw new Error(
+              'Failed to fetch all necessary data (API returned failure).'
+            );
+          }
+        } catch (error) {
+          console.error(error);
+          Toast.show({
+            type: 'error',
+            text1: 'שגיאה',
+            text2: 'לא ניתן היה לטעון את המידע.',
+          });
+        } finally {
+          setIsLoading(false);
+        }
+      };
+
+      loadData();
+      // *** שינוי 2: הוספת מפתח הרענון לרשימת התלויות ***
+    }, [token, currentMonth, refreshKey])
   );
 
+  // --- Calendar & List Logic ---
+
+  const appointmentsForSelectedDay = useMemo(() => {
+    return appointments
+      .filter((app) => isSameDay(new Date(app.startTime), selectedDate))
+      .sort((a, b) => new Date(a.startTime) - new Date(b.startTime))
+      .map((app) => ({
+        id: app._id,
+        name:
+          app.type === 'block'
+            ? app.title || 'זמן חסום'
+            : `${app.service?.name || 'N/A'} - ${app.user?.firstName || ''} ${
+                app.user?.lastName || ''
+              }`,
+        time: `${format(new Date(app.startTime), 'HH:mm')} - ${format(
+          new Date(app.endTime),
+          'HH:mm'
+        )}`,
+        barber: barbers.find((b) => b._id === app.barber)?.name || 'N/A',
+        blocked: app.type === 'block',
+      }));
+  }, [appointments, selectedDate, barbers]);
+
   const markedDates = useMemo(() => {
-    return allAppointments.reduce((acc, app) => {
-      const dateString = new Date(app.startTime).toISOString().split('T')[0];
-      const dot = {
-        key: app._id,
-        color: app.type === 'block' ? 'red' : 'blue',
-      };
-      if (acc[dateString]) {
-        acc[dateString].dots.push(dot);
-      } else {
-        acc[dateString] = { dots: [dot], marked: true };
+    const marks = {};
+    appointments.forEach((app) => {
+      const dateString = format(new Date(app.startTime), 'yyyy-MM-dd');
+      if (!marks[dateString]) {
+        marks[dateString] = { marked: true, dotColor: colors.accent };
       }
-      return acc;
-    }, {});
-  }, [allAppointments]);
+    });
 
-  const confirmAdminCancellation = (appointmentId) => {
-    Alert.alert('אישור ביטול', 'האם אתה בטוח שברצונך לבטל את התור של הלקוח ?', [
-      { text: 'חזור', style: 'cancel' },
-      {
-        text: 'כן, בטל',
-        onPress: () => handleAdminCancelAppointment(appointmentId),
-        style: 'destructive',
-      },
-    ]);
-  };
+    const selectedDateString = format(selectedDate, 'yyyy-MM-dd');
+    marks[selectedDateString] = {
+      ...marks[selectedDateString],
+      selected: true,
+      selectedColor: colors.primary,
+    };
+    return marks;
+  }, [appointments, selectedDate, colors]);
 
-  // function to handle modal
-  const handleLinkUser = async (userId) => {
-    if (!selectedBarber) return;
+  const handleDayPress = useCallback((day) => {
+    const newDate = new Date(day.timestamp);
+    setSelectedDate(newDate);
+    setBlockDate(newDate);
+  }, []);
 
-    try {
-      const response = await fetch(
-        `${serverBaseUrl}/api/admin/barbers/${selectedBarber._id}/link-user`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ userId }),
-        }
-      );
-
-      const data = await response.json();
-      if (response.ok && data.success) {
-        Alert.alert('המשתמש שויך לספר בהצלחה', 'הצלחה!');
-        setIsLinkUserModalVisible(false);
-        fetchData();
-      } else {
-        throw new Error(data.message || 'Failed to link user.');
+  const handleMonthChange = useCallback(
+    (month) => {
+      const newMonth = startOfMonth(new Date(month.timestamp));
+      if (newMonth.getTime() !== currentMonth.getTime()) {
+        setCurrentMonth(newMonth);
       }
-    } catch (error) {
-      console.error('Error linking user:', error);
-      Alert.alert('שגיאה', error.message);
-    }
-  };
+    },
+    [currentMonth]
+  );
 
-  const handleSaveChanges = async () => {
-    if (!selectedBarber) return;
-    try {
-      const response = await fetch(
-        `${serverBaseUrl}/api/admin/barbers/${selectedBarber._id}/working-hours`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ workingHours: editableWorkingHours }),
-        }
-      );
-      const data = await response.json();
-      if (response.ok && data.success) {
-        Alert.alert('שעות העבודה עודכנו בהצלחה', 'הצלחה!');
-        setIsHoursModalVisible(false);
-        fetchData();
-      } else {
-        throw new Error(data.message || 'Failed to update hours.');
-      }
-    } catch (error) {
-      Alert.alert('שגיאה', error.message);
-    }
-  };
-
-  const handleAddBarber = async () => {
-    if (!newBarberName.trim()) {
-      Alert.alert('יש להזין שם לספר', 'שגיאה.');
-      return;
-    }
-    try {
-      const response = await fetch(`${serverBaseUrl}/api/admin/barbers`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ name: newBarberName }),
-      });
-      const data = await response.json();
-      if (response.status === 201 && data.success) {
-        Alert.alert('הספר נוסף בהצלחה', 'הצלחה!');
-        setIsAddBarberModalVisible(false);
-        setNewBarberName('');
-        fetchData();
-      } else {
-        throw new Error(data.message || 'Failed to add barber.');
-      }
-    } catch (error) {
-      Alert.alert('שגיאה', error.message);
-    }
-  };
-
-  const handleSaveSettings = async () => {
-    if (!selectedBarber) {
-      Alert.alert('לא נבחר ספר לעריכה', 'שגיאה.');
+  // --- Block Time Logic ---
+  const handleBlockTimeSubmit = async () => {
+    if (!selectedBarberForBlock) {
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: 'יש לבחור ספר.' });
       return;
     }
 
-    const advanceDays = parseInt(editableSettings.bookingAdvanceDays, 10);
-    const interval = parseInt(editableSettings.slotInterval, 10);
+    const fullStartTime = new Date(blockDate);
+    fullStartTime.setHours(startTime.getHours(), startTime.getMinutes(), 0, 0);
 
-    if (isNaN(advanceDays) || advanceDays <= 0) {
-      Alert.alert(
-        'מספר הימים לקביעה קדימה חייב להיות מספר גדול מאפס',
-        'ערך לא חוקי.'
-      );
-      return;
-    }
-
-    if (isNaN(interval) || ![15, 30, 60].includes(interval)) {
-      Alert.alert(
-        'קפיצות הזמן חייבות להיות אחד מהערכים: 15, 30, או 60',
-        'ערך לא חוקי.'
-      );
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `${serverBaseUrl}/api/admin/barbers/${selectedBarber._id}/settings`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            bookingAdvanceDays: advanceDays,
-            slotInterval: interval,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        Alert.alert('הצלחה!', 'ההגדרות נשמרו בהצלחה.');
-        setIsSettingsModalVisible(false);
-        fetchData();
-      } else {
-        throw new Error(data.message || 'נכשל בעדכון ההגדרות.');
-      }
-    } catch (error) {
-      console.error('Error saving barber settings:', error);
-      Alert.alert('שגיאה', error.message);
-    }
-  };
-
-  const handleHourChange = (dayIndex, field, value) => {
-    const updatedHours = [...editableWorkingHours];
-    updatedHours[dayIndex][field] = value;
-    setEditableWorkingHours(updatedHours);
-  };
-
-  const handleBlockTime = async () => {
-    if (
-      !selectedBarber ||
-      !selectedDate ||
-      !blockDetails.startTime ||
-      !blockDetails.endTime
-    ) {
-      Alert.alert('יש לבחור ספר ולמלא שעת התחלה וסיום', 'שגיאה.');
-      return;
-    }
-
-    const fullStartTime = new Date(
-      `${selectedDate}T${blockDetails.startTime}:00`
-    );
-    const fullEndTime = new Date(`${selectedDate}T${blockDetails.endTime}:00`);
+    const fullEndTime = new Date(blockDate);
+    fullEndTime.setHours(endTime.getHours(), endTime.getMinutes(), 0, 0);
 
     if (fullEndTime <= fullStartTime) {
-      Alert.alert('שעת הסיום חייבת להיות אחרי שעת ההתחלה', 'שגיאה.');
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'שעת הסיום חייבת להיות אחרי שעת ההתחלה.',
+      });
       return;
     }
 
+    setIsSubmitting(true);
     try {
       const response = await fetch(`${serverBaseUrl}/api/admin/appointments`, {
         method: 'POST',
@@ -320,1011 +267,417 @@ const AdminScreen = ({ navigation }) => {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          barberId: selectedBarber._id,
+          barberId: selectedBarberForBlock._id,
           startTime: fullStartTime.toISOString(),
           endTime: fullEndTime.toISOString(),
-          title: blockDetails.title,
+          title: blockReason || 'זמן חסום',
+          type: 'block',
         }),
       });
-
       const data = await response.json();
-      if (response.status === 201) {
-        Alert.alert('הזמן נחסם ביומן', '!הצלחה.');
-        setIsBlockTimeModalVisible(false);
-        setBlockDetails({ title: '', startTime: '12:00', endTime: '13:00' });
-        fetchData();
-      } else {
-        throw new Error(data.message);
-      }
+      if (!response.ok) throw new Error(data.message || 'Error blocking time');
+
+      Toast.show({
+        type: 'success',
+        text1: 'הצלחה',
+        text2: 'הזמן נחסם ביומן.',
+      });
+      setBlockModalVisible(false);
+      setBlockReason('');
+
+      // *** שינוי 3: רענון הנתונים בדרך הנכונה ***
+      setRefreshKey((prevKey) => prevKey + 1);
     } catch (error) {
-      Alert.alert('שגיאה בחסימת זמן', error.message);
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה בחסימת זמן',
+        text2: error.message,
+      });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleAdminCancelAppointment = async (appointmentId) => {
-    try {
-      const response = await fetch(
-        `${serverBaseUrl}/api/admin/appointments/${appointmentId}/cancel`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      const data = await response.json();
-      if (response.ok && data.success) {
-        Alert.alert('התור בוטל', 'הצלחה.');
+  // --- Render Functions ---
 
-        setIsDailyViewModalVisible(false);
-        fetchData();
-      } else {
-        throw new Error(data.message);
-      }
-    } catch (error) {
-      Alert.alert('שגיאה בביטול התור.', error.message);
-    }
-  };
-
-  const handleServiceSelection = (serviceId) => {
-    const currentServices = editableBarberDetails.services;
-    const isSelected = currentServices.includes(serviceId);
-    const newServices = isSelected
-      ? currentServices.filter((id) => id !== serviceId)
-      : [...currentServices, serviceId];
-    setEditableBarberDetails((prev) => ({ ...prev, services: newServices }));
-  };
-
-  const handleUpdateBarberDetails = async () => {
-    if (!selectedBarber) {
-      return Alert.alert('שגיאה', 'לא נבחר ספר לעריכה');
-    }
-    try {
-      const response = await fetch(
-        `${serverBaseUrl}/api/admin/barbers/${selectedBarber._id}/details`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(editableBarberDetails),
-        }
-      );
-
-      const data = await response.json();
-      if (response.ok && data.success) {
-        Alert.alert('הצלחה!', 'פרטי הספר עודכנו בהצלחה');
-        setIsEditBarberModalVisible(false);
-        fetchData();
-      } else {
-        throw new Error(data.message || 'Failed to update barber details.');
-      }
-    } catch (error) {
-      Alert.alert('שגיאה', error.message);
-    }
-  };
-
-  const handleChangeUserRole = async (userToUpdate, newRole) => {
-    Alert.alert(
-      'אישור שינוי תפקיד',
-      `האם אתה בטוח שברצונך לשנות את התפקיד של ${
-        userToUpdate.firstName || userToUpdate.phoneNumber
-      } ל- '${newRole}'?`,
-      [
-        { text: 'בטל', style: 'cancel' },
-        {
-          text: 'אשר',
-          onPress: async () => {
-            try {
-              const response = await fetch(
-                `${serverBaseUrl}/api/admin/users/${userToUpdate._id}/role`,
-                {
-                  method: 'PUT',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`,
-                  },
-                  body: JSON.stringify({ role: newRole }),
-                }
-              );
-              const data = await response.json();
-              if (response.ok && data.success) {
-                Alert.alert('הצלחה', 'התפקיד עודכן בהצלחה');
-                setIsUserDetailsModalVisible(false);
-                fetchData();
-              } else {
-                throw new Error(data.message || 'Failed to update role.');
-              }
-            } catch (error) {
-              Alert.alert('שגיאה', error.message);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  // function to open modal
-  const openLinkUserModal = (barber) => {
-    setSelectedBarber(barber);
-    setIsLinkUserModalVisible(true);
-  };
-
-  const openHoursModal = (barber) => {
-    setSelectedBarber(barber);
-    setEditableWorkingHours(JSON.parse(JSON.stringify(barber.workingHours)));
-    setIsHoursModalVisible(true);
-  };
-
-  const openUserDetailsModal = (user) => {
-    setSelectedUser(user);
-    setIsUserDetailsModalVisible(true);
-  };
-
-  const openSettingsModal = (barber) => {
-    setSelectedBarber(barber);
-    setEditableSettings({
-      bookingAdvanceDays: barber.bookingAdvanceDays.toString(),
-      slotInterval: barber.slotInterval.toString(),
-    });
-    setIsSettingsModalVisible(true);
-  };
-
-  const openBlockTimeModal = (day) => {
-    setSelectedDate(day.dateString);
-    setIsBlockTimeModalVisible(true);
-  };
-
-  const openDailyViewModal = (day) => {
-    const dayAppointments = allAppointments
-      .filter(
-        (app) =>
-          new Date(app.startTime).toISOString().split('T')[0] === day.dateString
-      )
-      .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
-
-    setDailyAppointments(dayAppointments);
-    setSelectedDate(day.dateString);
-    setIsDailyViewModalVisible(true);
-  };
-
-  const openEditBarberModal = (barber) => {
-    setSelectedBarber(barber);
-    setEditableBarberDetails({
-      name: barber.name,
-      profileImageUrl: barber.profileImageUrl || '',
-      services: barber.services.map((s) => (typeof s === 'object' ? s._id : s)),
-    });
-    setIsEditBarberModalVisible(true);
-  };
-
-  // Renderers function
-  // const renderBarberItem = ({ item }) => (
-  //   <View style={styles.itemContainer}>
-  //     <Text style={styles.itemName}>{item.name}</Text>
-  //     <Text style={styles.itemSubText}>
-  //       משויך ל: {item.userAccount ? item.userAccount.phoneNumber : 'לא'}
-  //     </Text>
-  //     <Pressable
-  //       style={styles.button}
-  //       onPress={() => openEditBarberModal(item)}
-  //     >
-  //       <Text style={styles.buttonText}>ערוך פרופיל</Text>
-  //     </Pressable>
-  //     <Pressable style={styles.button} onPress={() => openLinkUserModal(item)}>
-  //       <Text style={styles.buttonText}>שייך משתמש</Text>
-  //     </Pressable>
-  //     <Pressable
-  //       style={[styles.button, { backgroundColor: '#34C759' }]}
-  //       onPress={() => openHoursModal(item)}
-  //     >
-  //       <Text style={styles.buttonText}>נהל שעות</Text>
-  //     </Pressable>
-  //     <Pressable
-  //       style={[styles.button, { backgroundColor: '#5E5CE6' }]}
-  //       onPress={() => openSettingsModal(item)}
-  //     >
-  //       <Text style={styles.buttonText}>הגדרות</Text>
-  //     </Pressable>
-  //   </View>
-  // );
-
-  const renderBarberItem = ({ item }) => (
-    <View style={styles.itemContainer}>
-      <Text style={styles.itemName}>{item.name}</Text>
-      <Pressable
-        style={styles.button}
-        onPress={() => openEditBarberModal(item)}
+  const renderAppointmentItem = useCallback(
+    ({ item }) => (
+      <View
+        style={[
+          styles.itemContainer,
+          item.blocked && styles.itemContainerBlocked,
+        ]}
       >
-        <Text style={styles.buttonText}>ערוך פרופיל ושירותים</Text>
-      </Pressable>
-    </View>
+        <Text style={styles.itemText}>{item.name}</Text>
+        <Text style={styles.itemSubText}>
+          {item.time} | ספר: {item.barber}
+        </Text>
+      </View>
+    ),
+    [styles]
   );
 
-  const renderDailyAppointmentItem = ({ item }) => {
-    const time = new Date(item.startTime).toLocaleTimeString('he-IL', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-
-    const title =
-      item.type === 'block'
-        ? item.title || 'זמן חסום'
-        : item.service?.name || 'שירות לא זמין';
-
-    const subtext =
-      item.type === 'block'
-        ? `ספר: ${item.barber?.name}`
-        : `לקוח: ${item.user?.firstName || item.user?.phoneNumber} | ספר: ${
-            item.barber?.name
-          }`;
-
-    const itemStyle = item.type === 'block' ? styles.blockedTimeItem : {};
-    const textStyle = item.type === 'block' ? styles.blockedTimeText : {};
-
-    return (
-      <View style={[styles.dailyAppointmentItem, itemStyle]}>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}>
-          <Text style={[styles.dailyItemText, textStyle]}>
-            <Text style={{ fontWeight: 'bold' }}>{time}</Text> - {title}
-          </Text>
-          <Text style={styles.dailyItemSubText}>{subtext}</Text>
+  const ListHeaderComponent = useMemo(
+    () => (
+      <View>
+        {/* --- סטטיסטיקות וכפתורים --- */}
+        <View style={styles.statsRow}>
+          <Card style={styles.statCard}>
+            <Card.Content>
+              <Title style={styles.statValue}>{stats.today}</Title>
+              <Paragraph style={styles.statLabel}>תורים להיום</Paragraph>
+            </Card.Content>
+          </Card>
+          <Card style={styles.statCard}>
+            <Card.Content>
+              <Title style={styles.statValue}>{stats.week}</Title>
+              <Paragraph style={styles.statLabel}>תורים לשבוע</Paragraph>
+            </Card.Content>
+          </Card>
+        </View>
+        <View style={styles.statsRow}>
+          <Card style={styles.statCard}>
+            <Card.Content>
+              <Title style={styles.statValue}>{stats.income}</Title>
+              <Paragraph style={styles.statLabel}>הכנסה (חודש)</Paragraph>
+            </Card.Content>
+          </Card>
+          <Card style={styles.statCard}>
+            <Card.Content>
+              <Title style={styles.statValue}>{stats.clients}</Title>
+              <Paragraph style={styles.statLabel}>סך הלקוחות</Paragraph>
+            </Card.Content>
+          </Card>
         </View>
 
-        {item.type === 'booking' && item.status === 'scheduled' && (
-          <Pressable
-            style={styles.dailyCancelButton}
-            onPress={() => confirmAdminCancellation(item._id)}
+        <View style={styles.navButtonContainer}>
+          <Button
+            icon="account-group"
+            mode="contained"
+            onPress={() => navigation.navigate('ManageUsers')}
+            style={styles.navButton}
           >
-            <Text style={styles.cancelButtonText}>בטל</Text>
-          </Pressable>
-        )}
-      </View>
-    );
-  };
-
-  const renderAdminContent = () => (
-    <>
-      <Text style={styles.title}>פאנל ניהול</Text>
-
-      <Pressable
-        style={styles.mainAdminButton}
-        onPress={() => navigation.navigate('ManageServices')}
-      >
-        <Text style={styles.buttonText}>ניהול שירותים</Text>
-      </Pressable>
-
-      <View style={styles.listSection}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>ספרים</Text>
-          <Pressable
-            style={styles.addButton}
-            onPress={() => setIsAddBarberModalVisible(true)}
+            לקוחות
+          </Button>
+          <Button
+            icon="content-cut"
+            mode="contained"
+            onPress={() => navigation.navigate('ManageBarbers')}
+            style={styles.navButton}
           >
-            <Text style={styles.addButtonText}>+ הוסף ספר</Text>
-          </Pressable>
+            ספרים
+          </Button>
+          <Button
+            icon="toolbox"
+            mode="contained"
+            onPress={() => navigation.navigate('ManageServices')}
+            style={styles.navButton}
+          >
+            שירותים
+          </Button>
         </View>
-        <FlatList
-          data={barbers}
-          renderItem={renderBarberItem}
-          keyExtractor={(item) => item._id}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingRight: 10 }}
-        />
-      </View>
+        <Button
+          icon="plus-circle"
+          mode="outlined"
+          onPress={() => navigation.navigate('AdminBooking')}
+          style={styles.bookButton}
+        >
+          קבע תור חדש ללקוח
+        </Button>
 
-      <View style={styles.listSection}>
-        <Text style={styles.sectionTitle}>יומן תורים</Text>
+        {/* --- יומן --- */}
         <Calendar
-          onDayPress={openDailyViewModal}
-          onMonthChange={(month) => fetchData(new Date(month.dateString))}
+          current={format(currentMonth, 'yyyy-MM-dd')}
+          onDayPress={handleDayPress}
+          onMonthChange={handleMonthChange}
           markedDates={markedDates}
-          markingType={'multi-dot'}
+          theme={{
+            backgroundColor: colors.background,
+            calendarBackground: colors.surface,
+            textSectionTitleColor: '#b6c1cd',
+            todayTextColor: colors.accent,
+            dayTextColor: colors.text,
+            textDisabledColor: '#555',
+            arrowColor: colors.primary,
+            monthTextColor: colors.text,
+          }}
+          style={styles.calendarStyle}
         />
-      </View>
 
-      <View style={styles.listSection}>
-        <Text style={styles.sectionTitle}>משתמשים</Text>
-        {users.map((item) => (
-          <Pressable key={item._id} onPress={() => openUserDetailsModal(item)}>
-            <View style={styles.itemContainer}>
-              <Text style={styles.itemName}>
-                {item.firstName || item.phoneNumber}
-              </Text>
-              <Text style={styles.itemSubText}>תפקיד: {item.role}</Text>
-            </View>
-          </Pressable>
-        ))}
+        {/* --- כותרת לרשימת התורים --- */}
+        <Text style={styles.listTitle}>
+          תורים ליום {format(selectedDate, 'dd/MM/yyyy')}:
+        </Text>
       </View>
-    </>
+    ),
+    [
+      styles,
+      stats,
+      markedDates,
+      currentMonth,
+      selectedDate,
+      colors,
+      handleDayPress,
+      handleMonthChange,
+      navigation,
+    ]
   );
 
-  if (isLoading) {
+  if (isLoading && appointments.length === 0) {
     return (
-      <View style={styles.centerContent}>
-        <ActivityIndicator size="large" />
-      </View>
+      <SafeAreaView style={styles.container}>
+        <ActivityIndicator
+          size="large"
+          color={colors.primary}
+          style={{ marginTop: 50 }}
+        />
+      </SafeAreaView>
     );
   }
 
-  const weekDays = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-
+  // --- Main JSX ---
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.container}>
       <FlatList
-        ListHeaderComponent={renderAdminContent}
-        data={[]}
-        keyExtractor={(item, index) => index.toString()}
-        renderItem={null}
-        showsVerticalScrollIndicator={false}
+        data={appointmentsForSelectedDay}
+        renderItem={renderAppointmentItem}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={ListHeaderComponent}
+        ListEmptyComponent={() => (
+          <View style={styles.emptyDateContainer}>
+            <Text style={styles.emptyDateText}>אין תורים ביום זה</Text>
+          </View>
+        )}
+        // *** שינוי 4: שימוש במפתח הרענון ושיפור הריווח ***
+        onRefresh={() => setRefreshKey((prevKey) => prevKey + 1)}
+        refreshing={isLoading}
+        contentContainerStyle={{ paddingBottom: 100 }} // ריווח משופר בתחתית
       />
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={isLinkUserModalVisible}
-        onRequestClose={() => setIsLinkUserModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              שייך משתמש לספר: {selectedBarber?.name}
-            </Text>
-            <FlatList
-              data={users}
-              keyExtractor={(item) => item._id}
-              renderItem={({ item }) => (
-                <Pressable
-                  style={styles.modalItem}
-                  onPress={() => handleLinkUser(item._id)}
-                >
-                  <Text>
-                    {item.firstName || item.phoneNumber}({item.role})
-                  </Text>
-                </Pressable>
-              )}
-            />
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsLinkUserModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>סגור</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
 
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={isHoursModalVisible}
-        onRequestClose={() => setIsHoursModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              ניהול שעות עבור {selectedBarber?.name}
-            </Text>
-            <ScrollView>
-              {editableWorkingHours.map((day, index) => (
-                <View key={day.dayOfWeek} style={styles.dayRow}>
-                  <Text style={styles.dayName}>{weekDays[day.dayOfWeek]}</Text>
-                  <View style={styles.dayInputs}>
-                    <Switch
-                      value={day.isWorking}
-                      onValueChange={(value) =>
-                        handleHourChange(index, 'isWorking', value)
-                      }
-                    />
-                    {day.isWorking && (
-                      <>
-                        <TextInput
-                          style={styles.timeInput}
-                          value={day.startTime}
-                          onChangeText={(text) =>
-                            handleHourChange(index, 'startTime', text)
-                          }
-                          placeholder="HH:MM"
-                        />
-                        <Text>-</Text>
-                        <TextInput
-                          style={styles.timeInput}
-                          value={day.endTime}
-                          onChangeText={(text) =>
-                            handleHourChange(index, 'endTime', text)
-                          }
-                          placeholder="HH:MM"
-                        />
-                      </>
-                    )}
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-            <Pressable
-              style={[styles.button, { backgroundColor: '#34C759' }]}
-              onPress={handleSaveChanges}
-            >
-              <Text style={styles.buttonText}>שמור שינויים</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsHoursModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>בטל</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <FAB
+        style={styles.fab}
+        icon="clock-alert-outline"
+        label="חסימת זמן"
+        onPress={() => {
+          setBlockDate(selectedDate);
+          setBlockModalVisible(true);
+        }}
+      />
 
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={isAddBarberModalVisible}
-        onRequestClose={() => setIsAddBarberModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>הוספת ספר חדש</Text>
+      {/* --- Modal and DatePickers --- */}
+      <Portal>
+        <Modal
+          visible={blockModalVisible}
+          onDismiss={() => setBlockModalVisible(false)}
+          contentContainerStyle={styles.modalContainer}
+        >
+          <Title style={styles.modalTitle}>חסימת זמן ביומן</Title>
+          <ScrollView>
             <TextInput
-              style={styles.input}
-              placeholder="שם הספר"
-              value={newBarberName}
-              onChangeText={setNewBarberName}
+              label="תאריך"
+              value={format(blockDate, 'dd/MM/yyyy')}
+              editable={false}
+              style={styles.modalInput}
             />
-            <Pressable
-              style={[styles.button, { backgroundColor: '#34C759' }]}
-              onPress={handleAddBarber}
+            <Button
+              onPress={() => setStartTimePickerOpen(true)}
+              style={styles.timeButton}
             >
-              <Text style={styles.buttonText}>שמור</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsAddBarberModalVisible(false)}
+              שעת התחלה: {format(startTime, 'HH:mm')}
+            </Button>
+            <Button
+              onPress={() => setEndTimePickerOpen(true)}
+              style={styles.timeButton}
             >
-              <Text style={styles.buttonText}>בטל</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={isSettingsModalVisible}
-        onRequestClose={() => setIsSettingsModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              הגדרות עבור {selectedBarber?.name}
-            </Text>
-
-            <ScrollView>
-              <Text style={styles.label}>כמה ימים קדימה ניתן לקבוע?</Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="numeric"
-                value={editableSettings.bookingAdvanceDays}
-                onChangeText={(text) =>
-                  setEditableSettings((prev) => ({
-                    ...prev,
-                    bookingAdvanceDays: text.replace(/[^0-9]/g, ''),
-                  }))
-                }
-              />
-
-              <Text style={styles.label}>קפיצות זמן בין תורים (דקות)</Text>
-              <View style={styles.pickerContainer}>
-                {['15', '30', '60'].map((interval) => (
-                  <Pressable
-                    key={interval}
-                    style={[
-                      styles.pickerButton,
-                      editableSettings.slotInterval === interval &&
-                        styles.pickerButtonSelected,
-                    ]}
-                    onPress={() =>
-                      setEditableSettings((prev) => ({
-                        ...prev,
-                        slotInterval: interval,
-                      }))
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.pickerButtonText,
-                        editableSettings.slotInterval === interval &&
-                          styles.pickerButtonTextSelected,
-                      ]}
-                    >
-                      {interval}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </ScrollView>
-
-            <Pressable
-              style={[styles.button, { backgroundColor: '#34C759' }]}
-              onPress={handleSaveSettings}
-            >
-              <Text style={styles.buttonText}>שמור שינויים</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsSettingsModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>בטל</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={isBlockTimeModalVisible} transparent={true}>
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              חסימת זמן עבור {selectedBarber?.name}
-            </Text>
-            <Text>בתאריך: {selectedDate}</Text>
-
-            <Text style={styles.label}>בחר ספר:</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              שעת סיום: {format(endTime, 'HH:mm')}
+            </Button>
+            <TextInput
+              label="סיבה (אופציונלי)"
+              value={blockReason}
+              onChangeText={setBlockReason}
+              style={styles.modalInput}
+            />
+            <Paragraph style={styles.pickerLabel}>בחר ספר לחסימה:</Paragraph>
+            <View style={styles.barberPicker}>
               {barbers.map((barber) => (
-                <Pressable
+                <Button
                   key={barber._id}
-                  style={[
-                    styles.pickerButton,
-                    selectedBarber?._id === barber._id &&
-                      styles.pickerButtonSelected,
-                  ]}
-                  onPress={() => setSelectedBarber(barber)}
+                  mode={
+                    selectedBarberForBlock?._id === barber._id
+                      ? 'contained'
+                      : 'outlined'
+                  }
+                  onPress={() => setSelectedBarberForBlock(barber)}
+                  style={styles.barberChip}
                 >
-                  <Text
-                    style={[
-                      styles.pickerButtonText,
-                      selectedBarber?._id === barber._id &&
-                        styles.pickerButtonTextSelected,
-                    ]}
-                  >
-                    {barber.name}
-                  </Text>
-                </Pressable>
+                  {barber.name}
+                </Button>
               ))}
-            </ScrollView>
-
-            <Text style={styles.label}>סיבה: (אופציונלי)</Text>
-            <TextInput
-              style={styles.input}
-              value={blockDetails.title}
-              onChangeText={(text) =>
-                setBlockDetails((prev) => ({ ...prev, title: text }))
-              }
-            />
-
-            <View style={styles.timeRow}>
-              <TextInput
-                style={styles.timeInput}
-                value={blockDetails.startTime}
-                onChangeText={(text) =>
-                  setBlockDetails((prev) => ({ ...prev, startTime: text }))
-                }
-                placeholder="HH:MM"
-              />
-              <Text>עד</Text>
-              <TextInput
-                style={styles.timeInput}
-                value={blockDetails.endTime}
-                onChangeText={(text) =>
-                  setBlockDetails((prev) => ({ ...prev, endTime: text }))
-                }
-                placeholder="HH:MM"
-              />
             </View>
+          </ScrollView>
+          <Button
+            mode="contained"
+            onPress={handleBlockTimeSubmit}
+            style={{ marginTop: 20 }}
+            loading={isSubmitting}
+            disabled={isSubmitting}
+          >
+            חסום זמן
+          </Button>
+        </Modal>
+      </Portal>
 
-            <Pressable
-              style={[styles.button, { backgroundColor: '#34C759' }]}
-              onPress={handleBlockTime}
-            >
-              <Text style={styles.buttonText}>אישור וחסימה</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsBlockTimeModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>ביטול</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={isDailyViewModalVisible} transparent={true}>
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>תורים ליום {selectedDate}</Text>
-            <Pressable
-              style={[
-                styles.button,
-                { marginBottom: 15, backgroundColor: '#FF9500' },
-              ]}
-              onPress={() => {
-                setIsDailyViewModalVisible(false);
-                setIsBlockTimeModalVisible(true);
-              }}
-            >
-              <Text style={styles.buttonText}>+ קבע הפסקה / חסום זמן</Text>
-            </Pressable>
-
-            <FlatList
-              data={dailyAppointments}
-              renderItem={renderDailyAppointmentItem}
-              keyExtractor={(item) => item._id}
-              ListEmptyComponent={
-                <Text style={{ textAlign: 'center' }}>
-                  אין תורים מתוכננים ליום זה.
-                </Text>
-              }
-            />
-
-            <Pressable
-              style={[styles.button, styles.closeButton]}
-              onPress={() => setIsDailyViewModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>סגור</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={isEditBarberModalVisible} transparent={true}>
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>עריכת פרופיל</Text>
-            <ScrollView>
-              <Text style={styles.label}>שם הספר</Text>
-              <TextInput
-                style={styles.input}
-                value={editableBarberDetails.name}
-                onChangeText={(text) =>
-                  setEditableBarberDetails((p) => ({ ...p, name: text }))
-                }
-              />
-
-              <Text style={styles.label}>קישור לתמונת פרופיל</Text>
-              <TextInput
-                style={styles.input}
-                value={editableBarberDetails.profileImageUrl}
-                onChangeText={(text) =>
-                  setEditableBarberDetails((p) => ({
-                    ...p,
-                    profileImageUrl: text,
-                  }))
-                }
-              />
-
-              <Text style={styles.label}>שירותים שהספר מבצע</Text>
-              {allServices.map((service) => (
-                <Checkbox
-                  key={service._id}
-                  label={`${service.name} (${service.price}₪)`}
-                  value={editableBarberDetails.services.includes(service._id)}
-                  onValueChange={() => handleServiceSelection(service._id)}
-                />
-              ))}
-            </ScrollView>
-            <Pressable
-              style={[styles.button, styles.saveButton]}
-              onPress={handleUpdateBarberDetails}
-            >
-              <Text style={styles.buttonText}>שמור שינויים</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.cancelButton]}
-              onPress={() => setIsEditBarberModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>בטל</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={isUserDetailsModalVisible}
-        onRequestClose={() => setIsUserDetailsModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>פרטי משתמש</Text>
-            {selectedUser && (
-              <ScrollView>
-                <Text style={styles.detailText}>
-                  שם: {selectedUser.firstName} {selectedUser.lastName}
-                </Text>
-                <Text style={styles.detailText}>
-                  טלפון: {selectedUser.phoneNumber}
-                </Text>
-                <Text style={styles.detailText}>
-                  תפקיד נוכחי: {selectedUser.role}
-                </Text>
-                <Text style={styles.detailText}>
-                  ביטולים: {selectedUser.cancellationCount}
-                </Text>
-                <Text style={styles.label}>שנה תפקיד</Text>
-                <View style={styles.pickerContainer}>
-                  {['client', 'barber', 'admin'].map((role) => (
-                    <Pressable
-                      key={role}
-                      style={[
-                        styles.pickerButton,
-                        selectedUser.role === role &&
-                          styles.pickerButtonSelected,
-                      ]}
-                      onPress={() => handleChangeUserRole(selectedUser, role)}
-                    >
-                      <Text
-                        style={[
-                          styles.pickerButtonText,
-                          selectedUser.role === role &&
-                            styles.pickerButtonTextSelected,
-                        ]}
-                      >
-                        {role}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </ScrollView>
-            )}
-            <Pressable
-              style={[styles.button, styles.cancelButton]}
-              onPress={() => setIsUserDetailsModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>סגור</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <DatePicker
+        modal
+        open={isStartTimePickerOpen}
+        date={startTime}
+        mode="time"
+        locale="he"
+        title="בחר שעת התחלה"
+        confirmText="אישור"
+        cancelText="ביטול"
+        onConfirm={(date) => {
+          setStartTimePickerOpen(false);
+          setStartTime(date);
+        }}
+        onCancel={() => setStartTimePickerOpen(false)}
+      />
+      <DatePicker
+        modal
+        open={isEndTimePickerOpen}
+        date={endTime}
+        mode="time"
+        locale="he"
+        title="בחר שעת סיום"
+        confirmText="אישור"
+        cancelText="ביטול"
+        onConfirm={(date) => {
+          setEndTimePickerOpen(false);
+          setEndTime(date);
+        }}
+        onCancel={() => setEndTimePickerOpen(false)}
+      />
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
-  modalItem: {
-    padding: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  closeButton: {
-    backgroundColor: '#CC3333',
-    marginTop: 15,
-  },
-  dayRow: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  dayName: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  dayInputs: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-  },
-  timeInput: {
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 5,
-    padding: 8,
-    width: 70,
-    textAlign: 'center',
-    marginHorizontal: 5,
-  },
-
-  addButton: {
-    backgroundColor: '#007AFF',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 15,
-  },
-  addButtonText: {
-    color: 'white',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-
-  pickerButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#007AFF',
-    borderRadius: 8,
-    alignItems: 'center',
-    marginHorizontal: 5,
-  },
-
-  timeRow: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-
-  dailyItemSubText: { fontSize: 12, color: 'gray', textAlign: 'right' },
-
-  safeArea: { flex: 1, backgroundColor: '#F0F4F7' },
-  centerContent: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginVertical: 20,
-  },
-  mainAdminButton: {
-    backgroundColor: '#5E5CE6',
-    padding: 15,
-    borderRadius: 10,
-    marginHorizontal: 16,
-    marginBottom: 10,
-    alignItems: 'center',
-  },
-  listSection: { marginBottom: 20, paddingHorizontal: 10 },
-  sectionHeader: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-  },
-
-  sectionTitle: {
-    fontSize: 22,
-    fontWeight: '600',
-    marginBottom: 10,
-    textAlign: 'right',
-    paddingHorizontal: 10,
-  },
-  itemContainer: {
-    backgroundColor: 'white',
-    borderRadius: 8,
-    padding: 15,
-    marginHorizontal: 5,
-    marginBottom: 10,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    minWidth: 150,
-  },
-  itemName: { fontSize: 18, fontWeight: 'bold', textAlign: 'right' },
-  itemSubText: {
-    fontSize: 14,
-    color: 'gray',
-    textAlign: 'right',
-    marginTop: 4,
-  },
-  button: {
-    backgroundColor: '#007AFF',
-    borderRadius: 20,
-    paddingVertical: 10,
-    marginTop: 10,
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: 'white',
-    textAlign: 'center',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-
-  modalContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-  },
-  modalContent: {
-    backgroundColor: 'white',
-    borderRadius: 20,
-    padding: 20,
-    width: '90%',
-    maxHeight: '80%',
-    elevation: 5,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 15,
-    textAlign: 'center',
-  },
-  cancelButton: { backgroundColor: '#FF3B30', marginTop: 10 },
-  saveButton: { backgroundColor: '#34C759' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    padding: 12,
-    width: '100%',
-    marginTop: 5,
-    marginBottom: 15,
-    textAlign: 'right',
-    fontSize: 16,
-  },
-  detailText: { fontSize: 18, textAlign: 'right', marginBottom: 10 },
-  label: {
-    fontSize: 16,
-    fontWeight: '500',
-    textAlign: 'right',
-    marginTop: 10,
-    marginBottom: 5,
-  },
-  pickerContainer: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-around',
-    marginBottom: 10,
-  },
-
-  pickerButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#007AFF',
-    borderRadius: 8,
-    alignItems: 'center',
-    marginHorizontal: 5,
-  },
-  pickerButtonSelected: { backgroundColor: '#007AFF' },
-  pickerButtonText: { color: '#007AFF', fontSize: 16 },
-  pickerButtonTextSelected: { color: 'white', fontWeight: 'bold' },
-  dailyAppointmentItem: {
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  dailyItemText: { fontSize: 16, textAlign: 'right' },
-
-  dailyItemSubText: {
-    fontSize: 12,
-    color: 'gray',
-    textAlign: 'right',
-    marginTop: 2,
-  },
-  dailyCancelButton: {
-    backgroundColor: '#FF3B30',
-    paddingVertical: 8,
-    paddingHorizontal: 15,
-    borderRadius: 20,
-    marginLeft: 10,
-  },
-  cancelButtonText: { color: 'white', fontSize: 12, fontWeight: 'bold' },
-  blockedTimeItem: { backgroundColor: '#f0f0f0' },
-
-  blockedTimeText: { color: '#888', fontStyle: 'italic' },
-  checkboxBase: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  checkboxLabel: { fontSize: 16, flex: 1, marginRight: 10 },
-  checkboxChecked: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
-    backgroundColor: '#007AFF',
-  },
-});
+// --- StyleSheet ---
+const dynamicStyles = (colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    statsRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-around',
+      paddingHorizontal: 8,
+      marginTop: 16,
+    },
+    statCard: {
+      flex: 1,
+      marginHorizontal: 8,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+    },
+    statValue: { color: colors.primary, fontSize: 20, textAlign: 'center' },
+    statLabel: {
+      color: colors.placeholder || 'rgba(255, 255, 255, 0.7)',
+      textAlign: 'center',
+      marginTop: -5,
+      fontSize: 12,
+    },
+    navButtonContainer: {
+      flexDirection: 'row',
+      justifyContent: 'space-around',
+      padding: 16,
+    },
+    navButton: { flex: 1, marginHorizontal: 8 },
+    bookButton: {
+      marginHorizontal: 24,
+      marginBottom: 16,
+      borderColor: colors.primary,
+    },
+    calendarStyle: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.background,
+      marginBottom: 0,
+    },
+    listTitle: {
+      fontSize: 18,
+      fontWeight: 'bold',
+      color: colors.text,
+      paddingVertical: 12,
+      textAlign: 'center',
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderColor: colors.background,
+    },
+    itemContainer: {
+      backgroundColor: colors.surface,
+      borderRadius: 5,
+      padding: 15,
+      marginHorizontal: 10,
+      marginTop: 10,
+      elevation: 3,
+    },
+    itemContainerBlocked: {
+      backgroundColor: '#4a2a2a',
+    },
+    itemText: {
+      color: colors.text,
+      fontWeight: 'bold',
+      fontSize: 16,
+      textAlign: 'right',
+    },
+    itemSubText: {
+      color: colors.placeholder || 'rgba(255, 255, 255, 0.7)',
+      fontSize: 14,
+      marginTop: 4,
+      textAlign: 'right',
+    },
+    emptyDateContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingTop: 40,
+    },
+    emptyDateText: {
+      color: colors.placeholder || 'rgba(255, 255, 255, 0.7)',
+      fontSize: 16,
+    },
+    fab: {
+      position: 'absolute',
+      margin: 16,
+      right: 0,
+      bottom: 0,
+      backgroundColor: colors.accent,
+    },
+    modalContainer: {
+      backgroundColor: colors.surface,
+      padding: 20,
+      margin: 20,
+      borderRadius: 8,
+      maxHeight: '80%',
+    },
+    modalTitle: { marginBottom: 15, textAlign: 'center', color: colors.text },
+    modalInput: {
+      backgroundColor: colors.background,
+      marginBottom: 10,
+      textAlign: 'right',
+    },
+    timeButton: {
+      marginVertical: 5,
+    },
+    pickerLabel: {
+      textAlign: 'center',
+      marginTop: 10,
+      marginBottom: 5,
+      color: colors.text,
+    },
+    barberPicker: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+    },
+    barberChip: { margin: 4 },
+  });
 
 export default AdminScreen;

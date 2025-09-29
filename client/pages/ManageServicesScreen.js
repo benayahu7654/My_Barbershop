@@ -1,20 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
+import { View, StyleSheet, FlatList, SafeAreaView } from 'react-native';
 import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  FlatList,
-  ActivityIndicator,
-  Pressable,
+  Button,
+  Portal,
   Modal,
   TextInput,
   Switch,
-  Alert,
-} from 'react-native';
+  List,
+  ActivityIndicator,
+  Title,
+} from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
 import { useFocusEffect } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
+import Toast from 'react-native-toast-message';
+
+// --- Colors (Hardcoded for simplicity) ---
+const colors = {
+  primary: '#BB86FC',
+  background: '#121212',
+  surface: '#1E1E1E',
+  text: '#FFFFFF',
+  placeholder: 'rgba(255, 255, 255, 0.7)',
+};
 
 const ManageServicesScreen = () => {
   const { token } = useAuth();
@@ -22,7 +30,7 @@ const ManageServicesScreen = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isModalVisible, setIsModalVisible] = useState(false);
 
-  //State for the form inside the modal
+  // State for the form inside the modal
   const [selectedService, setSelectedService] = useState(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -42,15 +50,19 @@ const ManageServicesScreen = () => {
         throw new Error(data.message);
       }
     } catch (error) {
-      Alert.alert('שגיאה', 'נכשל בטעינת השירותים.');
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'נכשל בטעינת השירותים.',
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   useFocusEffect(
-    React.useCallback(() => {
-      fetchServices();
+    useCallback(() => {
+      if (token) fetchServices();
     }, [token])
   );
 
@@ -74,7 +86,11 @@ const ManageServicesScreen = () => {
 
   const handleSaveService = async () => {
     if (!name || !price || !duration) {
-      Alert.alert('שגיאה', 'שם, מחיר ומשך זמן הם שדות חובה.');
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'שם, מחיר ומשך זמן הם שדות חובה.',
+      });
       return;
     }
 
@@ -82,15 +98,7 @@ const ManageServicesScreen = () => {
     const url = isEditing
       ? `${serverBaseUrl}/api/admin/services/${selectedService._id}`
       : `${serverBaseUrl}/api/admin/services`;
-
     const method = isEditing ? 'PUT' : 'POST';
-
-    const body = JSON.stringify({
-      name,
-      description,
-      price: Number(price),
-      durationInMinutes: Number(duration),
-    });
 
     try {
       const response = await fetch(url, {
@@ -99,18 +107,27 @@ const ManageServicesScreen = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body,
+        body: JSON.stringify({
+          name,
+          description,
+          price: Number(price),
+          durationInMinutes: Number(duration),
+        }),
       });
       const data = await response.json();
       if (data.success) {
-        Alert.alert('הצלחה', `השירות ${isEditing ? 'עודכן' : 'נוצר'} בהצלחה!`);
+        Toast.show({
+          type: 'success',
+          text1: 'הצלחה',
+          text2: `השירות ${isEditing ? 'עודכן' : 'נוצר'} בהצלחה!`,
+        });
         setIsModalVisible(false);
         fetchServices();
       } else {
         throw new Error(data.message);
       }
     } catch (error) {
-      Alert.alert('שגיאה', error.message);
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
     }
   };
 
@@ -130,185 +147,130 @@ const ManageServicesScreen = () => {
         throw new Error(data.message);
       }
     } catch (error) {
-      Alert.alert('שגיאה', 'נכשל בשינוי סטטוס השירות.');
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'נכשל בשינוי סטטוס השירות.',
+      });
     }
   };
 
-  const renderServiceItem = ({ item }) => (
-    <View style={styles.itemContainer}>
-      <View style={styles.itemDetails}>
-        <Text style={styles.itemName}>{item.name}</Text>
-        <Text style={styles.itemSubText}>
-          {item.price}₪ | {item.durationInMinutes} דקות
-        </Text>
-      </View>
-      <View style={styles.itemActions}>
-        <Switch
-          value={item.isActive}
-          onValueChange={() => handleToggleStatus(item)}
-        />
-        <Pressable
-          style={styles.editButton}
-          onPress={() => openModalForEdit(item)}
-        >
-          <Text style={styles.editButtonText}>ערוך</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
   if (isLoading) {
     return (
-      <View style={styles.centerContent}>
-        <ActivityIndicator size="large" />
-      </View>
+      <ActivityIndicator
+        animating={true}
+        size="large"
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          backgroundColor: colors.background,
+        }}
+      />
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
+      <Button
+        icon="plus"
+        mode="contained"
+        style={styles.addButton}
+        onPress={openModalForNew}
+      >
+        הוסף שירות חדש
+      </Button>
       <FlatList
         data={services}
-        renderItem={renderServiceItem}
         keyExtractor={(item) => item._id}
-        ListHeaderComponent={
-          <>
-            <Text style={styles.title}>ניהול שירותים</Text>
-            <Pressable style={styles.addButton} onPress={openModalForNew}>
-              <Text style={styles.addButtonText}>+ הוסף שירות חדש</Text>
-            </Pressable>
-          </>
-        }
+        renderItem={({ item }) => (
+          <List.Item
+            title={item.name}
+            description={`${item.price}₪ | ${item.durationInMinutes} דקות`}
+            titleStyle={{ textAlign: 'right', color: colors.text }}
+            descriptionStyle={{ textAlign: 'right', color: colors.placeholder }}
+            left={() => (
+              <Switch
+                value={item.isActive}
+                onValueChange={() => handleToggleStatus(item)}
+              />
+            )}
+            right={() => (
+              <Button onPress={() => openModalForEdit(item)}>ערוך</Button>
+            )}
+          />
+        )}
       />
 
-      <Modal
-        visible={isModalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              {selectedService ? 'עריכת שירות' : 'הוספת שירות חדש'}
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="שם השירות"
-              value={name}
-              onChangeText={setName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="תיאור (אופציונלי)"
-              value={description}
-              onChangeText={setDescription}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="מחיר (בשקלים)"
-              value={price}
-              onChangeText={setPrice}
-              keyboardType="numeric"
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="משך זמן (בדקות)"
-              value={duration}
-              onChangeText={setDuration}
-              keyboardType="numeric"
-            />
-            <Pressable
-              style={[styles.button, styles.saveButton]}
-              onPress={handleSaveService}
-            >
-              <Text style={styles.buttonText}>שמור</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.cancelButton]}
-              onPress={() => setIsModalVisible(false)}
-            >
-              <Text style={styles.buttonText}>בטל</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <Portal>
+        <Modal
+          visible={isModalVisible}
+          onDismiss={() => setIsModalVisible(false)}
+          contentContainerStyle={styles.modalContainer}
+        >
+          <Title style={styles.modalTitle}>
+            {selectedService ? 'עריכת שירות' : 'הוספת שירות חדש'}
+          </Title>
+          <TextInput
+            label="שם השירות"
+            value={name}
+            onChangeText={setName}
+            style={styles.input}
+          />
+          <TextInput
+            label="תיאור (אופציונלי)"
+            value={description}
+            onChangeText={setDescription}
+            style={styles.input}
+          />
+          <TextInput
+            label="מחיר (בשקלים)"
+            value={price}
+            onChangeText={setPrice}
+            keyboardType="numeric"
+            style={styles.input}
+          />
+          <TextInput
+            label="משך זמן (בדקות)"
+            value={duration}
+            onChangeText={setDuration}
+            keyboardType="numeric"
+            style={styles.input}
+          />
+          <Button
+            mode="contained"
+            onPress={handleSaveService}
+            style={styles.button}
+          >
+            שמור
+          </Button>
+          <Button
+            onPress={() => setIsModalVisible(false)}
+            style={styles.button}
+          >
+            בטל
+          </Button>
+        </Modal>
+      </Portal>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0F4F7' },
-  centerContent: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  title: { fontSize: 28, fontWeight: 'bold', textAlign: 'center', margin: 20 },
-  addButton: {
-    backgroundColor: '#007AFF',
-    padding: 15,
-    borderRadius: 10,
-    marginHorizontal: 20,
-    marginBottom: 20,
-    alignItems: 'center',
-  },
-  addButtonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
-  itemContainer: {
-    backgroundColor: 'white',
-    padding: 15,
-    marginVertical: 8,
-    marginHorizontal: 16,
-    borderRadius: 10,
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    elevation: 2,
-  },
-  itemDetails: { alignItems: 'flex-end' },
-  itemName: { fontSize: 18, fontWeight: 'bold' },
-  itemSubText: { fontSize: 14, color: 'gray', marginTop: 5 },
-  itemActions: { flexDirection: 'row', alignItems: 'center' },
-  editButton: {
-    marginLeft: 15,
-    backgroundColor: '#5E5CE6',
-    paddingVertical: 5,
-    paddingHorizontal: 15,
-    borderRadius: 15,
-  },
-  editButtonText: { color: 'white', fontWeight: 'bold' },
+  container: { flex: 1, backgroundColor: colors.background },
+  addButton: { margin: 16 },
   modalContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  modalContent: {
-    backgroundColor: 'white',
-    borderRadius: 20,
-    padding: 25,
-    width: '90%',
-    elevation: 5,
-  },
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ccc',
+    backgroundColor: colors.surface,
+    padding: 20,
+    margin: 20,
     borderRadius: 8,
-    padding: 12,
+  },
+  modalTitle: { textAlign: 'center', marginBottom: 20, color: colors.text },
+  input: {
+    backgroundColor: colors.background,
     marginBottom: 15,
     textAlign: 'right',
-    fontSize: 16,
   },
-  button: {
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  saveButton: { backgroundColor: '#34C759' },
-  cancelButton: { backgroundColor: '#FF3B30' },
-  buttonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  button: { marginTop: 10 },
 });
 
 export default ManageServicesScreen;

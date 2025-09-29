@@ -1,211 +1,150 @@
-// client/pages/HomeScreen.js
-
-//import server address
-import { serverBaseUrl } from '../config/api';
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
-  StyleSheet,
-  Text,
   View,
-  Pressable,
-  ActivityIndicator,
-  StatusBar,
+  Text,
+  StyleSheet,
   SafeAreaView,
+  Pressable,
+  Image,
 } from 'react-native';
-
 import { useAuth } from '../context/AuthContext';
+import { useFocusEffect } from '@react-navigation/native';
 
-function HomeScreen({ navigation }) {
-  const { user, logout, isLoading } = useAuth();
-
-  // state to store server message
-
-  const [serverMessage, setServerMessage] = useState(
-    'Loading message from server...'
-  );
-
-  // useEffect to fetch data when component mounts
-
-  useEffect(() => {
-    // Define the function to fetch data
-    const fetchTestData = async () => {
-      try {
-        //===============================================================================
-
-        // the GET request
-
-        const response = await fetch(`${serverBaseUrl}/api/test`);
-
-        // checking if the response is ok (status code 200-299)
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        // Parse the JSON response
-        const data = await response.json();
-
-        // Update state with the message from the server
-        setServerMessage(data.message);
-        console.log('Data from server:', data);
-      } catch (error) {
-        console.error('Failed to fetch data from server:', error);
-        setServerMessage('Failed to connect to server. is it running?');
-      }
-    };
-
-    // call the fetch function
-    fetchTestData();
-  }, []);
-
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#0000ff" />
-        <Text>טוען...</Text>
-      </View>
-    );
-  }
-
-  const handleNavigateToLogin = () => {
-    console.log('Navigating to LoginScreen from HomeScreen...');
-    navigation.navigate('Login');
-  };
+const HomeScreen = ({ navigation }) => {
+  const { user, logout } = useAuth();
 
   return (
-    <SafeAreaView style={styles.container}>
-      {user ? (
-        // Logged In View
-        <View style={styles.loggedInContainer}>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        <Image
+          source={{
+            uri: 'https://images.unsplash.com/photo-1599351432927-235dd7489c30?q=80&w=1887&auto=format&fit=crop',
+          }}
+          style={styles.headerImage}
+        />
+        <View style={styles.content}>
           <Text style={styles.welcomeText}>
-            שלום,{' '}
-            {user.firstName
-              ? `${user.firstName} ${user.lastName}`
-              : user.phoneNumber}
-            !
+            היי {user ? user.firstName : 'אורח'}, שמחים לראות אותך!
           </Text>
 
-          {/*admin button*/}
-          {user.role === 'admin' && (
-            <Pressable
-              style={[styles.actionButton, { backgroundColor: '#FF9500' }]}
-              onPress={() => navigation.navigate('Admin')}
-            >
-              <Text style={styles.actionButtonText}>פאנל ניהול</Text>
-            </Pressable>
+          {user ? (
+            <>
+              {/* !!! עדכון הכפתור והניווט !!! */}
+              <Pressable
+                style={styles.mainButton}
+                onPress={() => navigation.navigate('Booking')}
+              >
+                <Text style={styles.mainButtonText}>קבע תור חדש</Text>
+              </Pressable>
+              {/* ----------------------------- */}
+
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => navigation.navigate('MyAppointments')}
+              >
+                <Text style={styles.secondaryButtonText}>התורים שלי</Text>
+              </Pressable>
+
+              {user.role === 'admin' && (
+                <Pressable
+                  style={styles.secondaryButton}
+                  onPress={() => navigation.navigate('Admin')}
+                >
+                  <Text style={styles.secondaryButtonText}>פאנל ניהול</Text>
+                </Pressable>
+              )}
+
+              <Pressable style={styles.logoutButton} onPress={logout}>
+                <Text style={styles.logoutButtonText}>התנתק</Text>
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.authButtonsContainer}>
+              <Pressable
+                style={styles.mainButton}
+                onPress={() => navigation.navigate('Login')}
+              >
+                <Text style={styles.mainButtonText}>התחברות</Text>
+              </Pressable>
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => navigation.navigate('SignUp')}
+              >
+                <Text style={styles.secondaryButtonText}>הרשמה</Text>
+              </Pressable>
+            </View>
           )}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.actionButton,
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-            onPress={() => navigation.navigate('Services')}
-          >
-            <Text style={styles.actionButtonText}>לקביעת תור</Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.actionButton, { backgroundColor: '#5856D6' }]}
-            onPress={() => navigation.navigate('MyAppointments')}
-          >
-            <Text style={styles.actionButtonText}>התורים שלי</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.actionButton,
-              styles.logoutButton,
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-            onPress={logout}
-          >
-            <Text style={styles.logoutButtonText}>התנתק</Text>
-          </Pressable>
         </View>
-      ) : (
-        <>
-          <Text style={styles.welcomeText}>Welcome to My Barbershop</Text>
-
-          {/* Display the message from the server */}
-          <Text style={styles.serverMessageText}>
-            הודעה מהשרת: {serverMessage}
-          </Text>
-
-          {/* style={styles.loginAndSignUpButton} */}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.actionButton,
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-            onPress={handleNavigateToLogin}
-          >
-            <Text style={styles.actionButtonText}>להתחברות או הרשמה</Text>
-          </Pressable>
-        </>
-      )}
-
-      <StatusBar style="auto" />
+      </View>
     </SafeAreaView>
   );
-}
+};
 
+// !!! עדכון מלא של העיצוב !!!
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
   container: {
     flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+  },
+  headerImage: {
+    width: '100%',
+    height: 250,
+  },
+  content: {
+    flex: 1,
     padding: 20,
+    marginTop: -30, // Pull content up over the image
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    backgroundColor: '#000000',
   },
   welcomeText: {
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  subText: {
-    fontSize: 16,
-    textAlign: 'center',
+    color: 'white',
+    textAlign: 'right',
     marginBottom: 30,
-    color: 'gray',
   },
-  serverMessageText: {
-    fontSize: 16,
-    color: 'navy',
-    marginVertical: 20,
-    textAlign: 'center',
-    paddingHorizontal: 10,
-  },
-  actionButton: {
-    backgroundColor: '#000000',
-    paddingVertical: 12,
-    paddingHorizontal: 30,
-    borderRadius: 30,
+  mainButton: {
+    backgroundColor: '#FFA500',
+    paddingVertical: 18,
+    borderRadius: 15,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 10,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    width: '80%',
+    marginBottom: 15,
   },
-  actionButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
+  mainButtonText: {
+    color: 'black',
+    fontSize: 18,
     fontWeight: 'bold',
+  },
+  secondaryButton: {
+    backgroundColor: '#1C1C1E',
+    paddingVertical: 18,
+    borderRadius: 15,
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  secondaryButtonText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: '600',
   },
   logoutButton: {
-    backgroundColor: 'transparent',
-    borderColor: '#CC3333',
-    borderWidth: 1,
+    marginTop: 'auto', // Push to bottom
+    paddingVertical: 18,
+    alignItems: 'center',
   },
   logoutButtonText: {
-    color: '#CC3333',
+    color: '#FF453A',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
+  },
+  authButtonsContainer: {
+    flex: 1,
+    justifyContent: 'center',
   },
 });
 
