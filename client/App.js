@@ -140,6 +140,9 @@ import ManageBarbersScreen from './pages/ManageBarbersScreen';
 import ManageServicesScreen from './pages/ManageServicesScreen';
 import AdminBookingScreen from './pages/AdminBookingScreen';
 import ClosuresScreen from './pages/ClosuresScreen';
+import AddUserScreen from './pages/AddUserScreen';
+import UserDetailsScreen from './pages/UserDetailsScreen';
+import EditUserScreen from './pages/EditUserScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -224,6 +227,21 @@ export default function App() {
               name="ManageClosures"
               component={ClosuresScreen}
               options={{ title: 'ניהול ימי חופשה' }}
+            />
+            <Stack.Screen
+              name="AddUser"
+              component={AddUserScreen}
+              options={{ title: 'הוספת לקוח חדש' }}
+            />
+            <Stack.Screen
+              name="UserDetails"
+              component={UserDetailsScreen}
+              options={{ title: 'פרטי לקוח' }}
+            />
+            <Stack.Screen
+              name="EditUser"
+              component={EditUserScreen}
+              options={{ title: 'עריכת פרטי לקוח' }}
             />
           </Stack.Navigator>
         </NavigationContainer>

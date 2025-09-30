@@ -744,6 +744,105 @@ app.delete(
   }
 );
 
+// Admin: Create a new user manually
+app.post(
+  '/api/admin/users',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { firstName, lastName, phoneNumber, role } = req.body;
+      if (!firstName || !lastName || !phoneNumber) {
+        return res.status(400).json({
+          success: false,
+          message: 'First name, last name, and phone number are required.',
+        });
+      }
+
+      const existingUser = await User.findOne({ phoneNumber });
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          message: 'A user with this phone number already exists.',
+        });
+      }
+
+      const newUser = new User({
+        firstName,
+        lastName,
+        phoneNumber,
+        role: role || 'client',
+        termsAccepted: true, // Assuming admin-created users accept terms by default
+      });
+
+      await newUser.save();
+      res.status(201).json({
+        success: true,
+        message: 'User created successfully by admin!',
+        data: newUser,
+      });
+    } catch (error) {
+      console.error('Error creating user by admin:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin: Get full details for a single user (including their appointments)
+app.get(
+  '/api/admin/users/:id',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.params.id).lean(); // .lean() for a plain JS object
+      if (!user) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User not found.' });
+      }
+
+      const appointments = await Appointment.find({ user: req.params.id })
+        .populate('service', 'name')
+        .populate('barber', 'name')
+        .sort({ startTime: -1 });
+
+      res.status(200).json({ success: true, data: { user, appointments } });
+    } catch (error) {
+      console.error('Error fetching user details:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin: Update a user's details
+app.put(
+  '/api/admin/users/:id',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { firstName, lastName, phoneNumber, cancellationCount } = req.body;
+      const user = await User.findByIdAndUpdate(
+        req.params.id,
+        { firstName, lastName, phoneNumber, cancellationCount },
+        { new: true, runValidators: true }
+      );
+
+      if (!user) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User not found.' });
+      }
+      res.status(200).json({
+        success: true,
+        message: 'User updated successfully!',
+        data: user,
+      });
+    } catch (error) {
+      console.error('Error updating user:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 //====================================================================
 
 // Endpoint to get all services provided by a SPECIFIC barber
