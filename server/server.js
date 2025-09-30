@@ -2,6 +2,7 @@
 
 // Import Dependencies
 
+const { subMonths } = require('date-fns');
 const express = require('express');
 const cors = require('cors');
 const twilio = require('twilio');
@@ -1121,7 +1122,48 @@ app.get(
   }
 );
 
+// Barber: Get their own profile details
+app.get(
+  '/api/barbers/me',
+  [authMiddleware, barberProfileMiddleware],
+  (req, res) => {
+    // The barberProfileMiddleware already found the barber profile and attached it as req.barber
+    res.status(200).json({ success: true, data: req.barber });
+  }
+);
 //=================================================================
+
+// Endpoint to get the logged-in user's PAST appointments (up to a month ago)
+app.get(
+  '/api/appointments/my-appointments/past',
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const userId = req.user.id;
+      const oneMonthAgo = subMonths(new Date(), 1);
+
+      const appointments = await Appointment.find({
+        user: userId,
+        startTime: { $lt: new Date(), $gte: oneMonthAgo },
+      })
+        .populate('service', 'name')
+        .populate('barber', 'name')
+        .sort({ startTime: -1 });
+
+      res.status(200).json({
+        success: true,
+        count: appointments.length,
+        data: appointments,
+      });
+    } catch (error) {
+      console.error('Error fetching user past appointments:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while fetching past appointments.',
+      });
+    }
+  }
+);
 
 // Barber: Update their own gallery
 app.put(
@@ -1206,6 +1248,23 @@ app.post(
     }
   }
 );
+
+// Public: Get a specific setting by its key
+app.get('/api/settings/:key', async (req, res) => {
+  try {
+    const setting = await Setting.findOne({ key: req.params.key });
+    if (!setting) {
+      // If setting doesn't exist, return a default or empty value
+      return res
+        .status(200)
+        .json({ success: true, data: { key: req.params.key, value: '' } });
+    }
+    res.status(200).json({ success: true, data: setting });
+  } catch (error) {
+    console.error(`Error fetching setting for key: ${req.params.key}`, error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
 
 // Public: Get featured images for home screen
 app.get('/api/home/featured-images', async (req, res) => {

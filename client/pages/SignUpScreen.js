@@ -1,316 +1,189 @@
-// client/pages/SignUpScreen.js
-import { serverBaseUrl } from '../config/api';
-
-import React, { useState, useEffect } from 'react';
+// pages/SignUpScreen.js
+import React, { useState } from 'react';
 import {
   View,
-  Text,
-  TextInput,
-  Pressable,
   StyleSheet,
   Keyboard,
   ScrollView,
   SafeAreaView,
-  ActivityIndicator,
-  TouchableOpacity,
 } from 'react-native';
-
-// Component Definition
+import {
+  TextInput,
+  Button,
+  Title,
+  Paragraph,
+  useTheme,
+  HelperText,
+  Checkbox,
+  Text,
+} from 'react-native-paper';
+import { serverBaseUrl } from '../config/api';
 
 const SignUpScreen = ({ navigation }) => {
-  // State Variable Definitions
+  const { colors } = useTheme();
+  const styles = createStyles(colors);
+
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [feedbackMessage, setFeedbackMessage] = useState('');
-
-  // Helper Functions (Validation)
-
-  const isValidPhoneNumber = (number) => {
-    if (typeof number !== 'string' || !/^\d+$/.test(number)) {
-      return false;
-    }
-    if (number.length !== 10) {
-      return false;
-    }
-    if (number[0] !== '0') {
-      return false;
-    }
-    if (number[1] !== '5') {
-      return false;
-    }
-    return true;
-  };
+  const [feedback, setFeedback] = useState({ message: '', type: 'error' });
 
   const validateForm = () => {
-    if (!firstName.trim()) {
-      setFeedbackMessage('שדה שם פרטי הוא חובה.');
+    if (!firstName.trim() || !lastName.trim() || !phoneNumber.trim()) {
+      setFeedback({ message: 'יש למלא את כל השדות.', type: 'error' });
       return false;
     }
-    if (!lastName.trim()) {
-      setFeedbackMessage('שדה שם משפחה הוא חובה.');
-      return false;
-    }
-    if (!isValidPhoneNumber(phoneNumber)) {
-      setFeedbackMessage(
-        'מספר הטלפון שהוזן אינו תקין (נדרשות 10 ספרות, מתחיל ב-05).'
-      );
+    if (!/^(05)\d{8}$/.test(phoneNumber)) {
+      setFeedback({ message: 'מספר הטלפון אינו תקין.', type: 'error' });
       return false;
     }
     if (!termsAccepted) {
-      setFeedbackMessage('חובה לאשר את תנאי השימוש כדי להמשיך.');
+      setFeedback({ message: 'חובה לאשר את תנאי השימוש.', type: 'error' });
       return false;
     }
-    setFeedbackMessage('');
+    setFeedback({ message: '', type: '' });
     return true;
   };
 
-  // Event Handler Functions
-
   const handleSignUp = async () => {
     Keyboard.dismiss();
-    if (isLoading) return;
-
-    if (!validateForm()) {
-      return;
-    }
+    if (!validateForm()) return;
 
     setIsLoading(true);
-    setFeedbackMessage('');
-    console.log(
-      'Sign Up form validated successfully. Requesting OTP from server...'
-    );
-
     try {
-      //=========================================================================
-
       const response = await fetch(`${serverBaseUrl}/api/auth/request-otp`, {
         method: 'POST',
-        headers: {
-          'content-Type': 'application/json',
-        },
-        body: JSON.stringify({ phoneNumber: phoneNumber }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber }),
       });
-
       const data = await response.json();
-      setIsLoading(false);
 
       if (response.ok && data.success) {
-        setFeedbackMessage(
-          data.message ||
-            `קוד אימות נשלח למספר ${phoneNumber}. אנא המתן לאימות.`
-        );
-        console.log(
-          'Server sent OTP successfully. Navigating to OTP verification screen.',
-          data
-        );
-
-        if (navigation) {
-          navigation.navigate('VerifyOtpScreen', {
-            phoneNumberToVerify: phoneNumber,
-            context: 'signUpVerification',
-            signUpDetails: {
-              firstName,
-              lastName,
-              termsAccepted,
-            },
-          });
-        }
+        navigation.navigate('VerifyOtpScreen', {
+          phoneNumberToVerify: phoneNumber,
+          context: 'signUpVerification',
+          signUpDetails: { firstName, lastName, termsAccepted },
+        });
       } else {
-        setFeedbackMessage(
-          data.message || 'אירעה שגיאה בשליחת קוד האימות. נסה שוב.'
-        );
-        console.error('Server error during OTP request for sign-up:', data);
+        setFeedback({
+          message: data.message || 'שגיאה בשליחת הקוד.',
+          type: 'error',
+        });
       }
     } catch (error) {
+      setFeedback({ message: 'שגיאת רשת, אנא נסה שוב.', type: 'error' });
+    } finally {
       setIsLoading(false);
-      console.error('Network error during OTP request for sign-up:', data);
-      setFeedbackMessage('שגיאת רשת. אנא בדוק חיבור לאינטרנט ונסה שוב.');
     }
   };
 
-  const handleNavigateToTerms = () => {
-    if (navigation) {
-      navigation.navigate('Terms');
-    } else {
-      console.log('Navigation object not available');
-    }
-  };
-
-  // UI Structure
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.scrollViewContainer}>
-        <View style={styles.container}>
-          <Text style={styles.title}> הרשמה </Text>
-          {feedbackMessage ? (
-            <Text style={[styles.feedback]}>{feedbackMessage}</Text>
-          ) : null}
+    <SafeAreaView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Title style={styles.title}>יצירת חשבון חדש</Title>
+        <TextInput
+          label="שם פרטי"
+          value={firstName}
+          onChangeText={setFirstName}
+          style={styles.input}
+          mode="outlined"
+          disabled={isLoading}
+        />
+        <TextInput
+          label="שם משפחה"
+          value={lastName}
+          onChangeText={setLastName}
+          style={styles.input}
+          mode="outlined"
+          disabled={isLoading}
+        />
+        <TextInput
+          label="מספר טלפון"
+          value={phoneNumber}
+          onChangeText={setPhoneNumber}
+          style={styles.input}
+          mode="outlined"
+          keyboardType="numeric"
+          maxLength={10}
+          disabled={isLoading}
+        />
 
-          <Text style={styles.label}>שם פרטי:</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="הקלד/י שם פרטי"
-            value={firstName}
-            onChangeText={setFirstName}
-            editable={!isLoading}
+        <View style={styles.termsContainer}>
+          <Checkbox.Android
+            status={termsAccepted ? 'checked' : 'unchecked'}
+            onPress={() => setTermsAccepted(!termsAccepted)}
+            color={colors.primary}
           />
-
-          <Text style={styles.label}>שם משפחה:</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="הקלד/י שם משפחה"
-            value={lastName}
-            onChangeText={setLastName}
-            editable={!isLoading}
-          />
-
-          <Text style={styles.label}>מספר טלפון נייד:</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="לדוגמה: 0501234567"
-            value={phoneNumber}
-            onChangeText={(text) => setPhoneNumber(text.replace(/[^0-9]/g, ''))}
-            keyboardType="numeric"
-            editable={!isLoading}
-            maxLength={10}
-          />
-
-          <View style={styles.termsContainer}>
-            <TouchableOpacity
-              style={styles.radioButton}
-              onPress={() => setTermsAccepted(!termsAccepted)}
-              disabled={isLoading}
+          <Text style={styles.termsText}>
+            קראתי ואני מסכים ל
+            <Text
+              style={styles.linkText}
+              onPress={() => navigation.navigate('Terms')}
             >
-              {termsAccepted && <View style={styles.radioButtonIcon} />}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleNavigateToTerms}
-              disabled={isLoading}
-            >
-              <Text style={styles.termsText}>
-                אני מאשר שקראתי והסכמתי ל
-                <Text style={styles.linkText}>תנאי השימוש.</Text>
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.submitButton,
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-            onPress={handleSignUp}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <Text style={styles.submitButtonText}>הרשמה</Text>
-            )}
-          </Pressable>
+              תנאי השימוש
+            </Text>
+          </Text>
         </View>
+
+        <HelperText
+          type={feedback.type}
+          visible={!!feedback.message}
+          style={styles.helperText}
+        >
+          {feedback.message}
+        </HelperText>
+
+        <Button
+          mode="contained"
+          onPress={handleSignUp}
+          loading={isLoading}
+          disabled={isLoading}
+          style={styles.button}
+          labelStyle={styles.buttonLabel}
+        >
+          המשך לאימות
+        </Button>
+        <Button
+          onPress={() => navigation.goBack()}
+          disabled={isLoading}
+          textColor={colors.primary}
+          style={{ marginTop: 10 }}
+        >
+          יש לך כבר חשבון? התחבר
+        </Button>
       </ScrollView>
     </SafeAreaView>
   );
 };
 
-// Styles
-const styles = StyleSheet.create({
-  input: {
-    height: 50,
-    borderColor: '#CCD1D9',
-    borderWidth: 1,
-    marginBottom: 15,
-    paddingHorizontal: 15,
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    fontSize: 16,
-    textAlign: 'right',
-  },
-  termsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 20,
-  },
-  radioButton: {
-    height: 24,
-    width: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#007AFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioButtonIcon: {
-    height: 12,
-    width: 12,
-    borderRadius: 6,
-    backgroundColor: '#007AFF',
-  },
-  termsText: {
-    marginLeft: 10,
-    fontSize: 14,
-    flexShrink: 1,
-    color: '#333',
-    textAlign: 'right',
-  },
-  linkText: {
-    color: '#007AFF',
-    textDecorationLine: 'underline',
-  },
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F0F4F7',
-  },
-  scrollViewContainer: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  container: {
-    justifyContent: 'center',
-    padding: 25,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 35,
-    color: '#333',
-  },
-  label: {
-    fontSize: 16,
-    color: '#333',
-    marginBottom: 8,
-    textAlign: 'right',
-  },
-  submitButton: {
-    backgroundColor: '#007AFF',
-    paddingVertical: 15,
-    paddingHorizontal: 30,
-    borderRadius: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 20,
-    elevation: 3,
-    minHeight: 52,
-  },
-  submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  feedback: {
-    textAlign: 'center',
-    marginVertical: 15,
-    fontSize: 15,
-    padding: 10,
-    borderRadius: 5,
-    // כאן תוכל להוסיף סגנונות הצלחה/שגיאה כמו שעשינו ב-LoginScreen
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    content: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+    title: {
+      fontSize: 32,
+      fontWeight: 'bold',
+      textAlign: 'center',
+      marginBottom: 40,
+    },
+    input: { marginBottom: 15, textAlign: 'right' },
+    termsContainer: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      marginVertical: 10,
+    },
+    termsText: {
+      color: colors.text,
+      flexShrink: 1,
+      fontSize: 14,
+      textAlign: 'right',
+    },
+    linkText: { color: colors.primary, textDecorationLine: 'underline' },
+    helperText: { textAlign: 'center', fontSize: 14 },
+    button: { paddingVertical: 8, marginTop: 20 },
+    buttonLabel: { fontSize: 16 },
+  });
 
 export default SignUpScreen;

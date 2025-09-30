@@ -392,6 +392,22 @@ const AdminScreen = ({ navigation }) => {
         >
           ימי חופשה
         </Button>
+        <Button
+          icon="email-multiple"
+          mode="contained"
+          onPress={() => navigation.navigate('AdminMessages')}
+          style={styles.navButton}
+        >
+          הודעות
+        </Button>
+        <Button
+          icon="clipboard-list-outline"
+          mode="contained"
+          onPress={() => navigation.navigate('AdminWaitingList')}
+          style={styles.navButton}
+        >
+          רשימות המתנה
+        </Button>
 
         {/* --- יומן --- */}
         <Calendar

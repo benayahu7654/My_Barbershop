@@ -15,8 +15,8 @@ import { serverBaseUrl } from '../config/api';
 import { format, addDays, getMonth, getYear } from 'date-fns';
 import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
+import { Button, Paragraph } from 'react-native-paper';
 
-// רכיב עזר לכותרת שלב
 const StepHeader = ({ title }) => (
   <View style={styles.stepContainer}>
     <Text style={styles.stepTitle}>{title}</Text>
@@ -26,27 +26,22 @@ const StepHeader = ({ title }) => (
 const BookingScreen = ({ navigation }) => {
   const { token } = useAuth();
 
-  // State לניהול השלבים והמידע
   const [step, setStep] = useState(1);
   const [barbers, setBarbers] = useState([]);
   const [barberServices, setBarberServices] = useState([]);
   const [monthlyAvailability, setMonthlyAvailability] = useState({});
   const [availableSlots, setAvailableSlots] = useState([]);
 
-  // State לבחירות המשתמש
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
 
-  // State למחווני טעינה ושגיאות
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // State למודאל האישור
   const [isConfirmModalVisible, setIsConfirmModalVisible] = useState(false);
   const [tempSlot, setTempSlot] = useState(null);
 
-  // שליפת כל הספרים בעת טעינת המסך
   useEffect(() => {
     const fetchBarbers = async () => {
       try {
@@ -63,7 +58,6 @@ const BookingScreen = ({ navigation }) => {
     fetchBarbers();
   }, []);
 
-  // שליפת שירותים לאחר בחירת ספר
   useEffect(() => {
     if (selectedBarber) {
       const fetchServicesForBarber = async () => {
@@ -86,7 +80,6 @@ const BookingScreen = ({ navigation }) => {
     }
   }, [selectedBarber]);
 
-  // שליפת זמינות ימים לאחר בחירת שירות
   useEffect(() => {
     if (selectedService && selectedBarber) {
       const fetchAvailabilityForDays = async () => {
@@ -114,7 +107,6 @@ const BookingScreen = ({ navigation }) => {
     }
   }, [selectedService]);
 
-  // שליפת שעות לאחר בחירת יום
   useEffect(() => {
     if (selectedDate) {
       const fetchSlots = async () => {
@@ -197,6 +189,37 @@ const BookingScreen = ({ navigation }) => {
         text1: 'שגיאה בקביעת התור',
         text2: e.message,
       });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleJoinWaitingList = async (type) => {
+    setIsSubmitting(true);
+    try {
+      const body = {
+        type,
+        date: selectedDate,
+        barberId: selectedBarber._id,
+        serviceId: selectedService._id,
+      };
+      const response = await fetch(`${serverBaseUrl}/api/waiting-list/join`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.message || 'ההצטרפות לרשימת ההמתנה נכשלה.');
+
+      Toast.show({ type: 'success', text1: 'הצלחה!', text2: data.message });
+
+      navigation.navigate('Home');
+    } catch (e) {
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: e.message });
     } finally {
       setIsSubmitting(false);
     }
@@ -392,9 +415,31 @@ const BookingScreen = ({ navigation }) => {
                   </Pressable>
                 ))
               ) : (
-                <Text style={styles.noSlotsText}>
-                  לא נותרו תורים פנויים ליום זה.
-                </Text>
+                <View style={styles.noSlotsContainer}>
+                  <Text style={styles.noSlotsText}>
+                    לא נותרו תורים פנויים ליום זה
+                  </Text>
+                  <Paragraph style={styles.waitlistInfo}>
+                    באפשרותך להצטרף לרשימת המתנה ולקבל עדכון אם יתפנה תור.
+                  </Paragraph>
+                  <Button
+                    mode="contained"
+                    onPress={() => handleJoinWaitingList('day')}
+                    style={styles.waitlistButton}
+                    disabled={isSubmitting}
+                    loading={isSubmitting}
+                  >
+                    הצטרף לרשימת המתנה ליום זה
+                  </Button>
+                  <Button
+                    mode="outlined"
+                    onPress={() => handleJoinWaitingList('service')}
+                    style={styles.waitlistButton}
+                    disabled={isSubmitting}
+                  >
+                    הצטרף לרשימת המתנה לשירות זה
+                  </Button>
+                </View>
               )}
             </View>
           </>
@@ -430,7 +475,7 @@ const BookingScreen = ({ navigation }) => {
                 onPress={handleConfirmBooking}
                 disabled={isSubmitting}
               >
-                {isSubmitting ? (
+                {isSubmitting && !isConfirmModalVisible ? ( // Logic might need adjustment depending on overall state management
                   <ActivityIndicator color="white" />
                 ) : (
                   <Text style={styles.modalButtonText}>אשר וקבע תור</Text>
@@ -452,13 +497,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#000000',
-  },
-  mainTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: 'white',
-    textAlign: 'center',
-    marginVertical: 20,
   },
   stepContainer: {
     flexDirection: 'row-reverse',
@@ -528,15 +566,29 @@ const styles = StyleSheet.create({
   noSlotsText: {
     color: '#FF453A',
     textAlign: 'center',
-    fontSize: 16,
-    marginVertical: 20,
+    fontSize: 18,
+    fontWeight: 'bold',
   },
-  errorText: {
-    color: '#FF453A',
+  noSlotsContainer: {
+    alignItems: 'center',
+    paddingVertical: 30,
+    paddingHorizontal: 15,
+    backgroundColor: '#1C1C1E',
+    borderRadius: 12,
+    marginVertical: 10,
+  },
+  waitlistInfo: {
+    color: '#aaa',
     textAlign: 'center',
-    margin: 10,
-    fontSize: 16,
-    fontWeight: '500',
+    fontSize: 15,
+    marginTop: 10,
+    marginBottom: 20,
+    lineHeight: 22,
+  },
+  waitlistButton: {
+    width: '100%',
+    marginVertical: 8,
+    paddingVertical: 5,
   },
   modalContainer: {
     flex: 1,

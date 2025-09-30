@@ -4,7 +4,6 @@ import {
   NavigationContainer,
   DarkTheme as NavigationDarkTheme,
 } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Toast from 'react-native-toast-message';
 import {
   Provider as PaperProvider,
@@ -12,8 +11,9 @@ import {
 } from 'react-native-paper';
 import { AuthProvider } from './context/AuthContext';
 import { LocaleConfig } from 'react-native-calendars';
+import MainNavigator from './MainNavigator'; // Import the new navigator
 
-// --- Theme Configuration (Now inside App.js) ---
+// --- Theme Configuration ---
 const darkTheme = {
   ...PaperDarkTheme,
   ...NavigationDarkTheme,
@@ -126,124 +126,12 @@ LocaleConfig.locales['he'] = {
 };
 LocaleConfig.defaultLocale = 'he';
 
-// --- Screen Imports ---
-import HomeScreen from './pages/HomeScreen';
-import LoginScreen from './pages/LoginScreen';
-import SignUpScreen from './pages/SignUpScreen';
-import VerifyOtpScreen from './pages/VerifyOtpScreen';
-import TermsScreen from './pages/TermsScreen';
-import BookingScreen from './pages/BookingScreen';
-import MyAppointmentsScreen from './pages/MyAppointmentsScreen';
-import AdminScreen from './pages/AdminScreen';
-import ManageUsersScreen from './pages/ManageUsersScreen';
-import ManageBarbersScreen from './pages/ManageBarbersScreen';
-import ManageServicesScreen from './pages/ManageServicesScreen';
-import AdminBookingScreen from './pages/AdminBookingScreen';
-import ClosuresScreen from './pages/ClosuresScreen';
-import AddUserScreen from './pages/AddUserScreen';
-import UserDetailsScreen from './pages/UserDetailsScreen';
-import EditUserScreen from './pages/EditUserScreen';
-
-const Stack = createNativeStackNavigator();
-
 export default function App() {
   return (
     <AuthProvider>
       <PaperProvider theme={darkTheme}>
         <NavigationContainer theme={darkTheme}>
-          <Stack.Navigator
-            initialRouteName="Home"
-            screenOptions={{
-              headerStyle: { backgroundColor: darkTheme.colors.surface },
-              headerTintColor: darkTheme.colors.text,
-              headerTitleStyle: { fontWeight: 'bold' },
-              headerBackTitleVisible: false,
-            }}
-          >
-            {/* --- Main User Flow --- */}
-            <Stack.Screen
-              name="Home"
-              component={HomeScreen}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="Login"
-              component={LoginScreen}
-              options={{ title: 'התחברות' }}
-            />
-            <Stack.Screen
-              name="SignUp"
-              component={SignUpScreen}
-              options={{ title: 'הרשמה' }}
-            />
-            <Stack.Screen
-              name="VerifyOtpScreen"
-              component={VerifyOtpScreen}
-              options={{ title: 'אימות קוד' }}
-            />
-            <Stack.Screen
-              name="Terms"
-              component={TermsScreen}
-              options={{ title: 'תנאי שימוש' }}
-            />
-            <Stack.Screen
-              name="Booking"
-              component={BookingScreen}
-              options={{ title: 'הזמנת תור חדש' }}
-            />
-            <Stack.Screen
-              name="MyAppointments"
-              component={MyAppointmentsScreen}
-              options={{ title: 'התורים שלי' }}
-            />
-
-            {/* --- Admin Panel Flow --- */}
-            <Stack.Screen
-              name="Admin"
-              component={AdminScreen}
-              options={{ title: 'פאנל ניהול' }}
-            />
-            <Stack.Screen
-              name="ManageUsers"
-              component={ManageUsersScreen}
-              options={{ title: 'ניהול לקוחות' }}
-            />
-            <Stack.Screen
-              name="ManageBarbers"
-              component={ManageBarbersScreen}
-              options={{ title: 'ניהול ספרים' }}
-            />
-            <Stack.Screen
-              name="ManageServices"
-              component={ManageServicesScreen}
-              options={{ title: 'ניהול שירותים' }}
-            />
-            <Stack.Screen
-              name="AdminBooking"
-              component={AdminBookingScreen}
-              options={{ title: 'קביעת תור ללקוח' }}
-            />
-            <Stack.Screen
-              name="ManageClosures"
-              component={ClosuresScreen}
-              options={{ title: 'ניהול ימי חופשה' }}
-            />
-            <Stack.Screen
-              name="AddUser"
-              component={AddUserScreen}
-              options={{ title: 'הוספת לקוח חדש' }}
-            />
-            <Stack.Screen
-              name="UserDetails"
-              component={UserDetailsScreen}
-              options={{ title: 'פרטי לקוח' }}
-            />
-            <Stack.Screen
-              name="EditUser"
-              component={EditUserScreen}
-              options={{ title: 'עריכת פרטי לקוח' }}
-            />
-          </Stack.Navigator>
+          <MainNavigator />
         </NavigationContainer>
         <Toast config={toastConfig} />
       </PaperProvider>
