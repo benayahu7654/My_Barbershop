@@ -384,6 +384,14 @@ const AdminScreen = ({ navigation }) => {
         >
           קבע תור חדש ללקוח
         </Button>
+        <Button
+          icon="calendar-remove"
+          mode="contained"
+          onPress={() => navigation.navigate('ManageClosures')}
+          style={styles.navButton}
+        >
+          ימי חופשה
+        </Button>
 
         {/* --- יומן --- */}
         <Calendar

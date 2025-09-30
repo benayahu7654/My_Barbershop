@@ -139,6 +139,7 @@ import ManageUsersScreen from './pages/ManageUsersScreen';
 import ManageBarbersScreen from './pages/ManageBarbersScreen';
 import ManageServicesScreen from './pages/ManageServicesScreen';
 import AdminBookingScreen from './pages/AdminBookingScreen';
+import ClosuresScreen from './pages/ClosuresScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -218,6 +219,11 @@ export default function App() {
               name="AdminBooking"
               component={AdminBookingScreen}
               options={{ title: 'קביעת תור ללקוח' }}
+            />
+            <Stack.Screen
+              name="ManageClosures"
+              component={ClosuresScreen}
+              options={{ title: 'ניהול ימי חופשה' }}
             />
           </Stack.Navigator>
         </NavigationContainer>

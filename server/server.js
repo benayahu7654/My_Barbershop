@@ -10,6 +10,7 @@ const User = require('./models/User');
 const Service = require('./models/Service');
 const Appointment = require('./models/Appointment');
 const Barber = require('./models/Barber');
+const Closure = require('./models/Closure');
 const mongoose = require('mongoose');
 require('dotenv').config();
 
@@ -653,6 +654,96 @@ app.put(
   }
 );
 
+///////////////////////////////////////////
+
+// Get all closed days (for calendars)
+app.get('/api/closures', authMiddleware, async (req, res) => {
+  try {
+    const closures = await Closure.find({});
+    res.status(200).json({ success: true, data: closures });
+  } catch (error) {
+    console.error('Error fetching closures:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
+
+// Admin: Close the shop on a specific day
+app.post(
+  '/api/admin/closures',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { date, reason } = req.body;
+      if (!date) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'Date is required.' });
+      }
+
+      const newClosure = new Closure({ date, reason });
+      await newClosure.save();
+      res.status(201).json({
+        success: true,
+        message: 'Day has been marked as closed.',
+        data: newClosure,
+      });
+    } catch (error) {
+      if (error.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: 'This date is already marked as closed.',
+        });
+      }
+      console.error('Error creating closure:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin: Re-open a closed day
+app.delete(
+  '/api/admin/closures',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { date } = req.body;
+      if (!date) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'Date is required.' });
+      }
+
+      const dateObj = new Date(date);
+      const startOfDay = new Date(
+        Date.UTC(
+          dateObj.getUTCFullYear(),
+          dateObj.getUTCMonth(),
+          dateObj.getUTCDate()
+        )
+      );
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
+
+      const result = await Closure.deleteOne({
+        date: { $gte: startOfDay, $lt: endOfDay },
+      });
+
+      if (result.deletedCount === 0) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'No closure found for this date.' });
+      }
+
+      res
+        .status(200)
+        .json({ success: true, message: 'Day has been re-opened.' });
+    } catch (error) {
+      console.error('Error deleting closure:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 //====================================================================
 
 // Endpoint to get all services provided by a SPECIFIC barber
@@ -969,6 +1060,23 @@ app.get('/api/availability', async (req, res) => {
   }
 
   try {
+    const requestedDate = new Date(date);
+    const startOfDayCheck = new Date(
+      Date.UTC(
+        requestedDate.getUTCFullYear(),
+        requestedDate.getUTCMonth(),
+        requestedDate.getUTCDate()
+      )
+    );
+    const endOfDayCheck = new Date(startOfDayCheck);
+    endOfDayCheck.setUTCDate(endOfDayCheck.getUTCDate() + 1);
+
+    const isClosed = await Closure.findOne({
+      date: { $gte: startOfDayCheck, $lt: endOfDayCheck },
+    });
+    if (isClosed) {
+      return res.status(200).json({ success: true, data: [] });
+    }
     const [barber, service] = await Promise.all([
       Barber.findById(barberId),
       Service.findById(serviceId),
