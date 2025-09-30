@@ -17,7 +17,7 @@ import {
 } from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
-import { format, addDays } from 'date-fns';
+import { addMinutes, format, addDays } from 'date-fns';
 import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
 
@@ -143,25 +143,54 @@ const AdminBookingScreen = ({ navigation }) => {
   }, [users, searchQuery]);
 
   const handleConfirmBooking = async () => {
+    // בדיקה מקדימה: האם לשירות יש משך זמן תקין?
+    // שים לב שהבדיקה כאן עודכנה גם כן
+    if (
+      !selectedService ||
+      typeof selectedService.durationInMinutes !== 'number' ||
+      selectedService.durationInMinutes <= 0
+    ) {
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'לשירות שנבחר אין משך זמן מוגדר. נא לעדכן את פרטי השירות.',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const startTimeString = `${format(
-        selectedDate,
-        'yyyy-MM-dd'
-      )}T${selectedSlot}:00`;
+      const startTimeObject = new Date(
+        `${format(selectedDate, 'yyyy-MM-dd')}T${selectedSlot}:00`
+      );
+
+      // <-- !!! התיקון כאן !!!
+      const endTimeObject = addMinutes(
+        startTimeObject,
+        selectedService.durationInMinutes
+      );
+
+      if (isNaN(endTimeObject.getTime())) {
+        throw new Error('Calculation resulted in an invalid date.');
+      }
+
+      const bookingData = {
+        userId: selectedClient._id,
+        serviceId: selectedService._id,
+        barberId: selectedBarber._id,
+        startTime: startTimeObject.toISOString(),
+        endTime: endTimeObject.toISOString(),
+      };
+
       const response = await fetch(`${serverBaseUrl}/api/admin/appointments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          userId: selectedClient._id,
-          serviceId: selectedService._id,
-          barberId: selectedBarber._id,
-          startTime: new Date(startTimeString).toISOString(),
-        }),
+        body: JSON.stringify(bookingData),
       });
+
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'השעה שבחרת נתפסה.');
 
