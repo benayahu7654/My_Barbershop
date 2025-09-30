@@ -898,8 +898,145 @@ app.put(
   }
 );
 
+// Admin: Get all waiting lists (can be filtered by date)
+app.get(
+  '/api/admin/waiting-lists',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { date } = req.query;
+      let query = {};
+      if (date) {
+        const searchDate = new Date(date);
+        const startOfDay = new Date(
+          Date.UTC(
+            searchDate.getUTCFullYear(),
+            searchDate.getUTCMonth(),
+            searchDate.getUTCDate()
+          )
+        );
+        const endOfDay = new Date(startOfDay);
+        endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
+        query.date = { $gte: startOfDay, $lt: endOfDay };
+      }
+
+      const lists = await WaitingList.find(query)
+        .populate('users', 'firstName lastName phoneNumber')
+        .populate('barber', 'name')
+        .populate('service', 'name')
+        .sort({ date: -1 });
+
+      res.status(200).json({ success: true, data: lists });
+    } catch (error) {
+      console.error('Error fetching waiting lists for admin:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 //====================================================================
 
+// Endpoint for a user to join a waiting list
+app.post('/api/waiting-list/join', authMiddleware, async (req, res) => {
+  try {
+    const { type, date, barberId, serviceId } = req.body;
+    const userId = req.user.id;
+
+    if (
+      !type ||
+      !date ||
+      (type === 'day' && !barberId) ||
+      (type === 'service' && !serviceId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Missing required information for waiting list.',
+      });
+    }
+
+    const searchDate = new Date(date);
+    const startOfDay = new Date(
+      Date.UTC(
+        searchDate.getUTCFullYear(),
+        searchDate.getUTCMonth(),
+        searchDate.getUTCDate()
+      )
+    );
+
+    let findQuery = { type, date: startOfDay };
+    if (type === 'day') {
+      findQuery.barber = barberId;
+    } else {
+      // type === 'service'
+      findQuery.service = serviceId;
+    }
+
+    // Find the waiting list or create a new one
+    let waitingList = await WaitingList.findOne(findQuery);
+
+    if (waitingList) {
+      // Add user to the list if they are not already on it
+      if (!waitingList.users.includes(userId)) {
+        waitingList.users.push(userId);
+        await waitingList.save();
+      }
+    } else {
+      // Create a new waiting list document
+      const newListData = {
+        type,
+        date: startOfDay,
+        users: [userId],
+      };
+      if (type === 'day') newListData.barber = barberId;
+      if (type === 'service') newListData.service = serviceId;
+
+      waitingList = new WaitingList(newListData);
+      await waitingList.save();
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'You have been added to the waiting list.',
+    });
+  } catch (error) {
+    console.error('Error joining waiting list:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
+
+// Barber: Get waiting lists relevant to the logged-in barber
+app.get('/api/barbers/me/waiting-lists', [authMiddleware], async (req, res) => {
+  try {
+    // Find the barber profile linked to the logged-in user
+    const barberProfile = await Barber.findOne({ userAccount: req.user.id });
+    if (!barberProfile) {
+      return res.status(404).json({
+        success: false,
+        message: 'Barber profile not found for this user.',
+      });
+    }
+
+    const barberId = barberProfile._id;
+
+    // Find waiting lists for this barber's specific days, or for services in general on any day
+    const lists = await WaitingList.find({
+      $or: [
+        { type: 'day', barber: barberId },
+        { type: 'service' }, // A barber might be interested in any service request
+      ],
+    })
+      .populate('users', 'firstName lastName phoneNumber')
+      .populate('service', 'name')
+      .sort({ date: -1 });
+
+    res.status(200).json({ success: true, data: lists });
+  } catch (error) {
+    console.error('Error fetching waiting lists for barber:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
+
+//////////////////////////////////////////
 // Endpoint to get all services provided by a SPECIFIC barber
 app.get('/api/barbers/:id/services', async (req, res) => {
   try {
