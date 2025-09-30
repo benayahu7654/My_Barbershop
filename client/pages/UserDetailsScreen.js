@@ -27,37 +27,29 @@ const UserDetailsScreen = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useFocusEffect(
-    useCallback(() => {
-      // Define the async function inside the effect
-      const fetchUserDetails = async () => {
-        setIsLoading(true);
-        try {
-          const response = await fetch(
-            `${serverBaseUrl}/api/admin/users/${userId}`,
-            {
-              headers: { Authorization: `Bearer ${token}` },
-            }
-          );
-          const data = await response.json();
-          if (data.success) {
-            setUserData(data.data);
-          } else {
-            throw new Error('Failed to fetch user details');
-          }
-        } catch (error) {
-          Toast.show({ type: 'error', text1: 'Error', text2: error.message });
-        } finally {
-          setIsLoading(false);
+  const fetchUserDetails = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const response = await fetch(
+        `${serverBaseUrl}/api/admin/users/${userId}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
         }
-      };
-
-      // Call the async function
-      if (userId && token) {
-        fetchUserDetails();
+      );
+      const data = await response.json();
+      if (data.success) {
+        setUserData(data.data);
+      } else {
+        throw new Error('Failed to fetch user details');
       }
-    }, [userId, token])
-  );
+    } catch (error) {
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId, token]);
+
+  useFocusEffect(fetchUserDetails);
 
   const styles = createStyles(colors);
 
@@ -74,7 +66,7 @@ const UserDetailsScreen = ({ navigation }) => {
   if (!userData) {
     return (
       <View style={styles.container}>
-        <Text style={styles.title}>User data not found.</Text>
+        <Text style={styles.title}>לא נמצאו נתוני משתמש.</Text>
       </View>
     );
   }
@@ -90,7 +82,7 @@ const UserDetailsScreen = ({ navigation }) => {
               style={styles.userName}
             >{`${user.firstName} ${user.lastName}`}</Title>
             <Paragraph style={styles.userInfo}>{user.phoneNumber}</Paragraph>
-            <Paragraph style={styles.userInfo}>Role: {user.role}</Paragraph>
+            <Paragraph style={styles.userInfo}>תפקיד: {user.role}</Paragraph>
           </Card.Content>
         </Card>
 
@@ -101,7 +93,7 @@ const UserDetailsScreen = ({ navigation }) => {
                 {appointments.length}
               </Title>
               <Paragraph style={{ color: colors.placeholder }}>
-                Total Appointments
+                תורים סה"כ
               </Paragraph>
             </View>
             <View style={styles.statBox}>
@@ -109,7 +101,7 @@ const UserDetailsScreen = ({ navigation }) => {
                 {user.cancellationCount || 0}
               </Title>
               <Paragraph style={{ color: colors.placeholder }}>
-                Cancellations
+                ביטולים
               </Paragraph>
             </View>
           </Card.Content>
@@ -121,19 +113,19 @@ const UserDetailsScreen = ({ navigation }) => {
           style={styles.editButton}
           onPress={() => navigation.navigate('EditUser', { user: user })}
         >
-          Edit Client Details
+          ערוך פרטי לקוח
         </Button>
 
-        <Title style={styles.listTitle}>Appointment History</Title>
+        <Title style={styles.listTitle}>היסטוריית תורים</Title>
         {appointments.length > 0 ? (
           appointments.map((app) => (
             <List.Item
               key={app._id}
-              title={app.service?.name || 'Unknown Service'}
-              description={`Date: ${format(
+              title={app.service?.name || 'שירות לא ידוע'}
+              description={`תאריך: ${format(
                 new Date(app.startTime),
                 'dd/MM/yy HH:mm'
-              )} | Status: ${app.status}`}
+              )} | סטטוס: ${app.status}`}
               left={(props) => (
                 <List.Icon
                   {...props}
@@ -150,9 +142,7 @@ const UserDetailsScreen = ({ navigation }) => {
             />
           ))
         ) : (
-          <Text style={styles.noAppointments}>
-            No appointment history to show.
-          </Text>
+          <Text style={styles.noAppointments}>אין היסטוריית תורים להצגה.</Text>
         )}
       </ScrollView>
     </SafeAreaView>

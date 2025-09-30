@@ -11,6 +11,9 @@ const Service = require('./models/Service');
 const Appointment = require('./models/Appointment');
 const Barber = require('./models/Barber');
 const Closure = require('./models/Closure');
+const Message = require('./models/Message');
+const WaitingList = require('./models/WaitingList');
+const Setting = require('./models/Setting');
 const mongoose = require('mongoose');
 require('dotenv').config();
 
@@ -580,34 +583,42 @@ app.get(
   }
 );
 
-// Admin Endpoint to update a user's role
+// Admin Endpoint to update a user's role (with Primary Admin protection)
 app.put(
   '/api/admin/users/:id/role',
   [authMiddleware, adminMiddleware],
   async (req, res) => {
     try {
       const { role } = req.body;
+      const userToUpdateId = req.params.id;
+
       if (!role || !['client', 'admin', 'barber'].includes(role)) {
         return res
           .status(400)
           .json({ success: false, message: 'A valid role is required.' });
       }
 
-      const user = await User.findByIdAndUpdate(
-        req.params.id,
-        { role },
-        { new: true }
-      );
-
-      if (!user) {
+      const userToUpdate = await User.findById(userToUpdateId);
+      if (!userToUpdate) {
         return res
           .status(404)
           .json({ success: false, message: 'User not found.' });
       }
+
+      // Protection logic for the Primary Admin
+      if (userToUpdate.isPrimaryAdmin && role !== 'admin') {
+        return res.status(403).json({
+          success: false,
+          message: 'The Primary Admin role cannot be changed.',
+        });
+      }
+
+      userToUpdate.role = role;
+      await userToUpdate.save();
       res.status(200).json({
         success: true,
         message: 'User role updated successfully!',
-        data: user,
+        data: userToUpdate,
       });
     } catch (error) {
       console.error('Error updating user role:', error);
@@ -615,7 +626,6 @@ app.put(
     }
   }
 );
-
 // Admin Endpoint to update a barber's details (including services and profile image)
 app.put(
   '/api/admin/barbers/:id/details',
@@ -843,6 +853,51 @@ app.put(
   }
 );
 
+// Admin: Block or unblock a user
+app.put(
+  '/api/admin/users/:id/block',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { block, untilDate } = req.body;
+
+      const user = await User.findById(req.params.id);
+      if (!user) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User not found.' });
+      }
+
+      if (block) {
+        if (!untilDate) {
+          return res.status(400).json({
+            success: false,
+            message: 'An end date for the block is required.',
+          });
+        }
+        user.isBlocked = true;
+        user.blockedUntil = new Date(untilDate);
+      } else {
+        user.isBlocked = false;
+        user.blockedUntil = null;
+      }
+
+      await user.save();
+
+      res.status(200).json({
+        success: true,
+        message: user.isBlocked
+          ? 'User has been blocked.'
+          : 'User has been unblocked.',
+        data: user,
+      });
+    } catch (error) {
+      console.error('Error updating user block status:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 //====================================================================
 
 // Endpoint to get all services provided by a SPECIFIC barber
@@ -950,11 +1005,21 @@ app.put('/api/appointments/:id/cancel', authMiddleware, async (req, res) => {
   }
 });
 
-// Endpoint to Create a new Appointment (Protected)
+// Endpoint to Create a new Appointment (Protected & checks for blocked users)
 app.post('/api/appointments', authMiddleware, async (req, res) => {
   try {
     const { serviceId, startTime, barberId } = req.body;
     const userId = req.user.id;
+
+    const user = await User.findById(userId);
+    if (user.isBlocked && new Date() < new Date(user.blockedUntil)) {
+      return res.status(403).json({
+        success: false,
+        message: `Your account is blocked from booking appointments until ${new Date(
+          user.blockedUntil
+        ).toLocaleDateString('he-IL')}.`,
+      });
+    }
 
     if (!serviceId || !startTime || !barberId) {
       return res.status(400).json({

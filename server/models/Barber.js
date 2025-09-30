@@ -35,7 +35,7 @@ const barberSchema = new mongoose.Schema(
       default: () =>
         Array.from({ length: 7 }, (_, i) => ({
           dayOfWeek: i,
-          isWorking: i >= 0 && i <= 4,
+          isWorking: i >= 1 && i <= 5,
         })),
     },
     bookingAdvanceDays: {
@@ -47,14 +47,17 @@ const barberSchema = new mongoose.Schema(
       default: 15,
       enum: [15, 30, 45, 60],
     },
-
     profileImageUrl: {
       type: String,
       default: '',
     },
-    galleryImageUrls: {
+    gallery: {
       type: [String],
       default: [],
+    },
+    preferredImage: {
+      type: String,
+      default: '',
     },
   },
   { timestamps: true }
