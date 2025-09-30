@@ -3,32 +3,32 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createDrawerNavigator } from '@react-navigation/drawer';
-import { useAuth } from './context/AuthContext';
-import { DrawerContent } from './navigation/DrawerContent';
-
+import { useAuth } from '../context/AuthContext';
+import { DrawerContent } from './DrawerContent';
 // Import all screens
-import HomeScreen from './pages/HomeScreen';
-import LoginScreen from './pages/LoginScreen';
-import SignUpScreen from './pages/SignUpScreen';
-import VerifyOtpScreen from './pages/VerifyOtpScreen';
-import TermsScreen from './pages/TermsScreen';
-import BookingScreen from './pages/BookingScreen';
-import MyAppointmentsScreen from './pages/MyAppointmentsScreen';
-import AdminScreen from './pages/AdminScreen';
-import ManageUsersScreen from './pages/ManageUsersScreen';
-import ManageBarbersScreen from './pages/ManageBarbersScreen';
-import ManageServicesScreen from './pages/ManageServicesScreen';
-import AdminBookingScreen from './pages/AdminBookingScreen';
-import ClosuresScreen from './pages/ClosuresScreen';
-import AddUserScreen from './pages/AddUserScreen';
-import UserDetailsScreen from './pages/UserDetailsScreen';
-import EditUserScreen from './pages/EditUserScreen';
-import AdminMessagesScreen from './pages/AdminMessagesScreen';
-import AdminWaitingListScreen from './pages/AdminWaitingListScreen';
-import BarberDashboardScreen from './pages/BarberDashboardScreen';
-import BarberGalleryScreen from './pages/BarberGalleryScreen';
-import BarberMessagesScreen from './pages/BarberMessagesScreen';
-import BarberWaitingListScreen from './pages/BarberWaitingListScreen';
+import HomeScreen from '../pages/HomeScreen';
+import LoginScreen from '../pages/LoginScreen';
+import SignUpScreen from '../pages/SignUpScreen';
+import VerifyOtpScreen from '../pages/VerifyOtpScreen';
+import TermsScreen from '../pages/TermsScreen';
+import BookingScreen from '../pages/BookingScreen';
+import MyAppointmentsScreen from '../pages/MyAppointmentsScreen';
+import AdminScreen from '../pages/AdminScreen';
+import ManageUsersScreen from '../pages/ManageUsersScreen';
+import ManageBarbersScreen from '../pages/ManageBarbersScreen';
+import ManageServicesScreen from '../pages/ManageServicesScreen';
+import AdminBookingScreen from '../pages/AdminBookingScreen';
+import ClosuresScreen from '../pages/ClosuresScreen';
+import AddUserScreen from '../pages/AddUserScreen';
+import UserDetailsScreen from '../pages/UserDetailsScreen';
+import EditUserScreen from '../pages/EditUserScreen';
+import AdminMessagesScreen from '../pages/AdminMessagesScreen';
+import AdminWaitingListScreen from '../pages/AdminWaitingListScreen';
+import AdminSettingsScreen from '../pages/AdminSettingsScreen';
+import BarberDashboardScreen from '../pages/BarberDashboardScreen';
+import BarberGalleryScreen from '../pages/BarberGalleryScreen';
+import BarberMessagesScreen from '../pages/BarberMessagesScreen';
+import BarberWaitingListScreen from '../pages/BarberWaitingListScreen';
 
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
@@ -139,6 +139,11 @@ const MainStack = () => (
       name="AdminWaitingList"
       component={AdminWaitingListScreen}
       options={{ title: 'רשימות המתנה' }}
+    />
+    <Stack.Screen
+      name="AdminSettings"
+      component={AdminSettingsScreen}
+      options={{ title: 'הגדרות כלליות' }}
     />
 
     {/* Barber Screens */}

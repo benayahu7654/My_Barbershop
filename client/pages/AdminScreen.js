@@ -408,6 +408,14 @@ const AdminScreen = ({ navigation }) => {
         >
           רשימות המתנה
         </Button>
+        <Button
+          icon="cog"
+          mode="contained"
+          onPress={() => navigation.navigate('AdminSettings')}
+          style={styles.navButton}
+        >
+          הגדרות
+        </Button>
 
         {/* --- יומן --- */}
         <Calendar

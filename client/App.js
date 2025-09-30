@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { useFonts } from 'expo-font';
+import { View, Text, ActivityIndicator } from 'react-native';
 import {
   NavigationContainer,
   DarkTheme as NavigationDarkTheme,
@@ -8,12 +9,43 @@ import Toast from 'react-native-toast-message';
 import {
   Provider as PaperProvider,
   MD3DarkTheme as PaperDarkTheme,
+  configureFonts,
 } from 'react-native-paper';
 import { AuthProvider } from './context/AuthContext';
 import { LocaleConfig } from 'react-native-calendars';
-import MainNavigator from './MainNavigator'; // Import the new navigator
-
+import MainNavigator from './navigation/MainNavigator';
 // --- Theme Configuration ---
+const fontConfig = {
+  android: {
+    regular: {
+      fontFamily: 'Rubik-Regular',
+      fontWeight: 'normal',
+    },
+    medium: {
+      fontFamily: 'Rubik-Medium',
+      fontWeight: 'normal',
+    },
+    bold: {
+      fontFamily: 'Rubik-Bold',
+      fontWeight: 'normal',
+    },
+  },
+  ios: {
+    regular: {
+      fontFamily: 'Rubik-Regular',
+      fontWeight: 'normal',
+    },
+    medium: {
+      fontFamily: 'Rubik-Medium',
+      fontWeight: 'normal',
+    },
+    bold: {
+      fontFamily: 'Rubik-Bold',
+      fontWeight: 'normal',
+    },
+  },
+};
+
 const darkTheme = {
   ...PaperDarkTheme,
   ...NavigationDarkTheme,
@@ -29,6 +61,7 @@ const darkTheme = {
     placeholder: 'rgba(255, 255, 255, 0.7)',
     notification: '#FF453A',
   },
+  fonts: configureFonts({ config: fontConfig }),
 };
 
 const toastConfig = {
@@ -127,6 +160,25 @@ LocaleConfig.locales['he'] = {
 LocaleConfig.defaultLocale = 'he';
 
 export default function App() {
+  const [fontsLoaded] = useFonts({
+    'Rubik-Regular': require('./assets/fonts/Rubik-Regular.ttf'),
+    'Rubik-Medium': require('./assets/fonts/Rubik-Medium.ttf'),
+    'Rubik-Bold': require('./assets/fonts/Rubik-Bold.ttf'),
+  });
+
+  if (!fontsLoaded) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          backgroundColor: '#121212',
+        }}
+      >
+        <ActivityIndicator />
+      </View>
+    );
+  }
   return (
     <AuthProvider>
       <PaperProvider theme={darkTheme}>
