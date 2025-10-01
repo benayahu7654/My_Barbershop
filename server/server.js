@@ -1129,7 +1129,7 @@ app.get(
 // Endpoint to find the next 5 available slots for a given service across all barbers
 app.get(
   '/api/appointments/next-available',
-  [authMiddleware, adminMiddleware],
+  [authMiddleware],
   async (req, res) => {
     const { serviceId } = req.query;
 
