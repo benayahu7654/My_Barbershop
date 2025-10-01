@@ -374,7 +374,7 @@ const AdminBookingScreen = ({ navigation }) => {
               return (
                 <Button
                   key={day.toString()}
-                  mode="outlined"
+                  mode={isAvailable ? 'contained-tonal' : 'outlined'}
                   style={styles.gridButton}
                   onPress={() => {
                     setSelectedDate(day);

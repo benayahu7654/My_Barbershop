@@ -1,10 +1,14 @@
 // pages/ClosuresScreen.js
 
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  View,
+  StyleSheet,
+  ActivityIndicator,
+  SafeAreaView,
+} from 'react-native';
 import { Calendar } from 'react-native-calendars';
-import { Button, Text, useTheme } from 'react-native-paper';
+import { Button, Text, useTheme, Title } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { format, startOfDay } from 'date-fns';
 import Toast from 'react-native-toast-message';
@@ -23,7 +27,6 @@ const ClosuresScreen = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Fetch closures when the screen is focused
   useFocusEffect(
     React.useCallback(() => {
       const fetchClosures = async () => {
@@ -53,15 +56,13 @@ const ClosuresScreen = () => {
   const markedDates = useMemo(() => {
     const marks = {};
     closures.forEach((dateStr) => {
-      marks[dateStr] = {
-        selected: true,
-        selectedColor: colors.notification,
-        disableTouchEvent: true,
-      };
+      // The fix is here: removed disableTouchEvent: true
+      marks[dateStr] = { selected: true, selectedColor: colors.notification };
     });
-    // Mark the currently selected day
+
+    // Highlight the currently selected day distinctly
     marks[selectedDate] = {
-      ...marks[selectedDate],
+      ...marks[selectedDate], // Keep the red color if it's a closed day
       selected: true,
       selectedColor: marks[selectedDate] ? colors.notification : colors.primary,
     };
@@ -74,7 +75,9 @@ const ClosuresScreen = () => {
     setIsSubmitting(true);
     const url = `${serverBaseUrl}/api/admin/closures`;
     const method = isSelectedDateClosed ? 'DELETE' : 'POST';
-    const body = JSON.stringify({ date: startOfDay(new Date(selectedDate)) });
+
+    // Ensure we send a consistent date format (start of day UTC)
+    const dateToSend = startOfDay(new Date(selectedDate));
 
     try {
       const response = await fetch(url, {
@@ -83,7 +86,7 @@ const ClosuresScreen = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body,
+        body: JSON.stringify({ date: dateToSend.toISOString() }),
       });
 
       const data = await response.json();
@@ -97,7 +100,6 @@ const ClosuresScreen = () => {
           : 'היום נסגר לקביעת תורים',
       });
 
-      // Refresh the closures list
       if (isSelectedDateClosed) {
         setClosures((prev) => prev.filter((d) => d !== selectedDate));
       } else {
@@ -116,6 +118,7 @@ const ClosuresScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <Title style={styles.title}>ניהול ימי חופשה</Title>
       <Calendar
         onDayPress={(day) => setSelectedDate(day.dateString)}
         markedDates={markedDates}
@@ -138,7 +141,7 @@ const ClosuresScreen = () => {
           onPress={handleToggleClosure}
           loading={isSubmitting}
           disabled={isSubmitting}
-          color={isSelectedDateClosed ? '#4CAF50' : colors.notification}
+          buttonColor={isSelectedDateClosed ? '#4CAF50' : colors.notification}
           style={styles.button}
         >
           {isSelectedDateClosed ? 'פתח את היום מחדש' : 'סגור את היום'}
@@ -150,33 +153,18 @@ const ClosuresScreen = () => {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
-    loader: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    calendar: {
-      borderBottomWidth: 1,
-      borderBottomColor: colors.placeholder,
-      margin: 10,
-      borderRadius: 8,
-    },
-    actionContainer: {
-      padding: 20,
-      alignItems: 'center',
-    },
-    selectedDateText: {
-      fontSize: 18,
+    container: { flex: 1, backgroundColor: colors.background },
+    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    title: {
+      textAlign: 'center',
+      fontSize: 24,
+      marginVertical: 20,
       color: colors.text,
-      marginBottom: 20,
     },
-    button: {
-      width: '80%',
-    },
+    calendar: { marginHorizontal: 15, borderRadius: 8, elevation: 4 },
+    actionContainer: { padding: 20, alignItems: 'center', marginTop: 10 },
+    selectedDateText: { fontSize: 18, color: colors.text, marginBottom: 20 },
+    button: { width: '80%', paddingVertical: 5 },
   });
 
 export default ClosuresScreen;

@@ -8,8 +8,8 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  SafeAreaView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, useTheme, Button, IconButton, Title } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import ImagePicker from 'react-native-image-crop-picker';
@@ -62,11 +62,15 @@ const BarberGalleryScreen = () => {
       compressImageQuality: 0.8,
     })
       .then((images) => {
+        // Note: For a real app, you'd upload these to a cloud service and get back URLs.
+        // This example uses local file paths which will only work on the device they were selected on.
         const newImagePaths = images.map((image) => image.path);
         setGallery((prev) => [...prev, ...newImagePaths]);
       })
       .catch((err) => {
-        console.log('Image picker error:', err);
+        if (err.code !== 'E_PICKER_CANCELLED') {
+          console.log('Image picker error:', err);
+        }
       });
   };
 
@@ -79,7 +83,7 @@ const BarberGalleryScreen = () => {
         onPress: () => {
           setGallery((prev) => prev.filter((url) => url !== imageUrl));
           if (preferredImage === imageUrl) {
-            setPreferredImage(''); // Unset preferred if it was deleted
+            setPreferredImage('');
           }
         },
       },
@@ -132,9 +136,9 @@ const BarberGalleryScreen = () => {
       <ScrollView>
         <View style={styles.header}>
           <Title style={styles.title}>ניהול הגלריה שלי</Title>
-          <Paragraph style={styles.subtitle}>
+          <Text variant="bodyMedium" style={styles.subtitle}>
             הוסף, מחק ובחר תמונה מועדפת שתוצג ללקוחות.
-          </Paragraph>
+          </Text>
         </View>
 
         <View style={styles.galleryContainer}>
@@ -144,7 +148,7 @@ const BarberGalleryScreen = () => {
               {url === preferredImage && (
                 <IconButton
                   icon="star"
-                  color={colors.accent}
+                  iconColor={colors.accent}
                   style={styles.starIcon}
                   size={24}
                 />
@@ -152,13 +156,13 @@ const BarberGalleryScreen = () => {
               <View style={styles.buttonOverlay}>
                 <IconButton
                   icon="star-outline"
-                  color="white"
+                  iconColor="white"
                   size={20}
                   onPress={() => handleSetPreferred(url)}
                 />
                 <IconButton
                   icon="delete"
-                  color="#FF453A"
+                  iconColor="#FF453A"
                   size={20}
                   onPress={() => handleDeleteImage(url)}
                 />
@@ -193,43 +197,38 @@ const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: { padding: 20 },
-    title: { textAlign: 'right', fontSize: 26, fontWeight: 'bold' },
-    subtitle: { textAlign: 'right', color: colors.placeholder, fontSize: 16 },
-    galleryContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      padding: 10,
+    header: { padding: 20, paddingBottom: 10 },
+    title: {
+      textAlign: 'right',
+      fontSize: 26,
+      fontWeight: 'bold',
+      color: colors.text,
     },
-    imageContainer: {
-      width: '50%',
-      aspectRatio: 1,
-      padding: 5,
+    subtitle: {
+      textAlign: 'right',
+      color: colors.placeholder,
+      fontSize: 16,
+      marginTop: 4,
     },
-    image: {
-      flex: 1,
-      borderRadius: 12,
-      backgroundColor: colors.surface,
-    },
+    galleryContainer: { flexDirection: 'row', flexWrap: 'wrap', padding: 10 },
+    imageContainer: { width: '50%', aspectRatio: 1, padding: 5 },
+    image: { flex: 1, borderRadius: 12, backgroundColor: colors.surface },
     buttonOverlay: {
       position: 'absolute',
-      bottom: 5,
-      right: 5,
+      bottom: 10,
+      right: 10,
       flexDirection: 'row',
       backgroundColor: 'rgba(0,0,0,0.6)',
       borderRadius: 20,
     },
     starIcon: {
       position: 'absolute',
-      top: 5,
-      left: 5,
+      top: 10,
+      left: 10,
       backgroundColor: 'rgba(0,0,0,0.6)',
       borderRadius: 20,
     },
-    button: {
-      margin: 20,
-      marginTop: 10,
-    },
+    button: { marginHorizontal: 20, marginTop: 10 },
     saveButton: {
       margin: 20,
       paddingVertical: 5,

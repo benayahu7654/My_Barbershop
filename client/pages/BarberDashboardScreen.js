@@ -70,7 +70,9 @@ const BarberDashboardScreen = ({ navigation }) => {
           }`}
           titleStyle={styles.cardTitle}
           subtitleStyle={styles.cardSubtitle}
-          left={(props) => <List.Icon {...props} icon="account-circle" />}
+          left={(props) => (
+            <List.Icon {...props} icon="account-circle" color={colors.text} />
+          )}
           right={(props) => (
             <Title {...props} style={styles.timeText}>
               {format(appointmentDate, 'HH:mm')}
@@ -159,8 +161,9 @@ const createStyles = (colors) =>
       justifyContent: 'center',
       paddingHorizontal: 10,
       marginBottom: 20,
+      flexWrap: 'wrap',
     },
-    navButton: { marginHorizontal: 5 },
+    navButton: { margin: 5 },
     listTitle: {
       textAlign: 'right',
       paddingHorizontal: 20,
