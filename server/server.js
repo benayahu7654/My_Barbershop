@@ -703,6 +703,39 @@ app.put(
   }
 );
 
+// Admin: Update or create a setting by its key
+app.put(
+  '/api/admin/settings/:key',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { key } = req.params;
+      const { value } = req.body;
+
+      if (value === undefined) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'A value is required.' });
+      }
+
+      const updatedSetting = await Setting.findOneAndUpdate(
+        { key: key },
+        { value: value },
+        { new: true, upsert: true, runValidators: true }
+      );
+
+      res.status(200).json({
+        success: true,
+        message: `Setting '${key}' updated successfully.`,
+        data: updatedSetting,
+      });
+    } catch (error) {
+      console.error(`Error updating setting for key: ${req.params.key}`, error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 ///////////////////////////////////////////
 
 // Get all closed days (for calendars)

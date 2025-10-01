@@ -1,10 +1,11 @@
-// MainNavigator.js
+// navigation/MainNavigator.js
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import { useAuth } from '../context/AuthContext';
 import { DrawerContent } from './DrawerContent';
+
 // Import all screens
 import HomeScreen from '../pages/HomeScreen';
 import LoginScreen from '../pages/LoginScreen';
@@ -33,7 +34,20 @@ import BarberWaitingListScreen from '../pages/BarberWaitingListScreen';
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
 
-// This Stack contains ALL possible screens in the app
+// This component contains all screens accessible when logged IN
+const LoggedInDrawer = () => (
+  <Drawer.Navigator
+    drawerContent={(props) => <DrawerContent {...props} />}
+    screenOptions={{
+      drawerPosition: 'right',
+      headerShown: false,
+    }}
+  >
+    <Drawer.Screen name="HomeStack" component={MainStack} />
+  </Drawer.Navigator>
+);
+
+// This stack contains ALL possible screens. The navigator will decide what to show.
 const MainStack = () => (
   <Stack.Navigator
     screenOptions={{
@@ -54,8 +68,6 @@ const MainStack = () => (
       component={TermsScreen}
       options={{ title: 'תנאי שימוש' }}
     />
-
-    {/* Auth Screens */}
     <Stack.Screen
       name="Login"
       component={LoginScreen}
@@ -171,7 +183,7 @@ const MainStack = () => (
 );
 
 const MainNavigator = () => {
-  const { isLoading } = useAuth();
+  const { user, token, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -188,17 +200,39 @@ const MainNavigator = () => {
     );
   }
 
-  // The Drawer is now the main navigator for the whole app
+  // This is the main navigator for the whole app. It's ALWAYS a StackNavigator.
   return (
-    <Drawer.Navigator
-      drawerContent={(props) => <DrawerContent {...props} />}
-      screenOptions={{
-        drawerPosition: 'right',
-        headerShown: false,
-      }}
-    >
-      <Drawer.Screen name="MainStack" component={MainStack} />
-    </Drawer.Navigator>
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {token && user ? (
+        // If logged in, the ONLY screen in the stack is the Drawer navigator, which contains everything else
+        <Stack.Screen name="LoggedInDrawer" component={LoggedInDrawer} />
+      ) : (
+        // If logged out, show only the necessary screens for auth
+        <>
+          <Stack.Screen name="Home" component={HomeScreen} />
+          <Stack.Screen
+            name="Login"
+            component={LoginScreen}
+            options={{ headerShown: true, title: 'התחברות' }}
+          />
+          <Stack.Screen
+            name="SignUp"
+            component={SignUpScreen}
+            options={{ headerShown: true, title: 'הרשמה' }}
+          />
+          <Stack.Screen
+            name="VerifyOtpScreen"
+            component={VerifyOtpScreen}
+            options={{ headerShown: true, title: 'אימות קוד' }}
+          />
+          <Stack.Screen
+            name="Terms"
+            component={TermsScreen}
+            options={{ headerShown: true, title: 'תנאי שימוש' }}
+          />
+        </>
+      )}
+    </Stack.Navigator>
   );
 };
 

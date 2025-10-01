@@ -1,4 +1,3 @@
-// navigation/DrawerContent.js
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { DrawerContentScrollView, DrawerItem } from '@react-navigation/drawer';
@@ -9,17 +8,17 @@ import {
   Caption,
   Drawer,
   Text,
+  Divider,
 } from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 
 export function DrawerContent(props) {
   const { colors } = useTheme();
   const { user, logout } = useAuth();
 
-  // UPDATED function to handle nested navigation
   const navigateToScreen = (screenName) => {
     props.navigation.closeDrawer();
-    // We navigate to the Stack and then specify the screen inside it
     props.navigation.navigate('HomeStack', { screen: screenName });
   };
 
@@ -44,31 +43,82 @@ export function DrawerContent(props) {
 
           <Drawer.Section style={styles.drawerSection}>
             <DrawerItem
+              icon={({ color, size }) => (
+                <Icon name="home-outline" color={colors.text} size={size} />
+              )}
+              label={() => <Text style={{ color: colors.text }}>מסך הבית</Text>}
+              onPress={() => navigateToScreen('Home')}
+            />
+            <DrawerItem
+              icon={({ color, size }) => (
+                <Icon name="calendar-plus" color={colors.text} size={size} />
+              )}
               label={() => (
                 <Text style={{ color: colors.text }}>הזמנת תור</Text>
               )}
               onPress={() => navigateToScreen('Booking')}
             />
             <DrawerItem
+              icon={({ color, size }) => (
+                <Icon name="calendar-clock" color={colors.text} size={size} />
+              )}
               label={() => (
                 <Text style={{ color: colors.text }}>התורים שלי</Text>
               )}
               onPress={() => navigateToScreen('MyAppointments')}
             />
-            <DrawerItem
-              label={() => (
-                <Text style={{ color: colors.text }}>תנאי שימוש</Text>
-              )}
-              onPress={() => navigateToScreen('Terms')}
-            />
           </Drawer.Section>
+
+          {/* Admin and Barber specific links */}
+          {(user?.role === 'admin' || user?.role === 'barber') && (
+            <Drawer.Section
+              title={
+                <Text style={{ color: colors.placeholder }}>פאנלים אישיים</Text>
+              }
+            >
+              {user.role === 'admin' && (
+                <DrawerItem
+                  icon={({ color, size }) => (
+                    <Icon
+                      name="shield-crown-outline"
+                      color={colors.text}
+                      size={size}
+                    />
+                  )}
+                  label={() => (
+                    <Text style={{ color: colors.text }}>פאנל ניהול</Text>
+                  )}
+                  onPress={() => navigateToScreen('Admin')}
+                />
+              )}
+              {(user.role === 'barber' || user.role === 'admin') && (
+                <DrawerItem
+                  icon={({ color, size }) => (
+                    <Icon name="content-cut" color={colors.text} size={size} />
+                  )}
+                  label={() => (
+                    <Text style={{ color: colors.text }}>פאנל ספר</Text>
+                  )}
+                  onPress={() => navigateToScreen('BarberDashboard')}
+                />
+              )}
+            </Drawer.Section>
+          )}
         </View>
       </DrawerContentScrollView>
+
+      {/* Logout Button */}
       {user && (
         <Drawer.Section style={styles.bottomDrawerSection}>
           <DrawerItem
-            label={() => <Text style={{ color: colors.text }}>התנתק</Text>}
-            icon={() => <Text>🔴</Text>}
+            label={() => (
+              <Text style={{ color: colors.notification, fontWeight: 'bold' }}>
+                התנתק
+              </Text>
+            )}
+            icon={({ color, size }) => (
+              <Icon name="logout" color={colors.notification} size={size} />
+            )}
             onPress={() => {
               props.navigation.closeDrawer();
               logout();
@@ -85,8 +135,6 @@ const styles = StyleSheet.create({
   userInfoSection: {
     paddingLeft: 20,
     paddingVertical: 20,
-    borderBottomColor: '#333',
-    borderBottomWidth: 1,
   },
   title: { fontSize: 18, marginTop: 10, fontWeight: 'bold' },
   caption: { fontSize: 14, lineHeight: 14 },
