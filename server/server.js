@@ -150,6 +150,7 @@ const barberProfileMiddleware = async (req, res, next) => {
 
 // API Routes test
 app.get('/api/test', (req, res) => {
+  console.log('--- TEST ROUTE WAS ACCESSED - VERSION 2 ---');
   res.json({ message: 'Hello from the server! Your Express API is working. ' });
 });
 
