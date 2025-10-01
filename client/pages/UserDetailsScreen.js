@@ -14,12 +14,11 @@ import {
   useTheme,
   Card,
   Title,
-  Paragraph,
   Button,
   List,
   Modal,
   Portal,
-} from 'react-native-paper';
+} from 'react-native-paper'; // Note: Paragraph is removed
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { format, addDays } from 'date-fns';
 import { he } from 'date-fns/locale';
@@ -37,10 +36,9 @@ const UserDetailsScreen = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isBlockModalVisible, setBlockModalVisible] = useState(false);
-  const [blockDays, setBlockDays] = useState(7); // Default block duration
+  const [blockDays, setBlockDays] = useState(7);
 
   const fetchUserDetails = useCallback(async () => {
-    // This function will be called by useFocusEffect
     setIsLoading(true);
     try {
       const response = await fetch(
@@ -64,15 +62,6 @@ const UserDetailsScreen = ({ navigation }) => {
 
   useFocusEffect(fetchUserDetails);
 
-  const handleBlockUser = async () => {
-    const untilDate = addDays(new Date(), blockDays);
-    await updateUserBlockStatus(true, untilDate);
-  };
-
-  const handleUnblockUser = async () => {
-    await updateUserBlockStatus(false, null);
-  };
-
   const updateUserBlockStatus = async (block, untilDate) => {
     setBlockModalVisible(false);
     try {
@@ -92,10 +81,19 @@ const UserDetailsScreen = ({ navigation }) => {
         throw new Error(data.message || 'Failed to update block status');
 
       Toast.show({ type: 'success', text1: 'הצלחה', text2: data.message });
-      fetchUserDetails(); // Refresh user data to show new status
+      fetchUserDetails();
     } catch (error) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
     }
+  };
+
+  const handleBlockUser = async () => {
+    const untilDate = addDays(new Date(), blockDays);
+    await updateUserBlockStatus(true, untilDate);
+  };
+
+  const handleUnblockUser = async () => {
+    await updateUserBlockStatus(false, null);
   };
 
   const styles = createStyles(colors);
@@ -128,12 +126,16 @@ const UserDetailsScreen = ({ navigation }) => {
             <Title
               style={styles.userName}
             >{`${user.firstName} ${user.lastName}`}</Title>
-            <Paragraph style={styles.userInfo}>{user.phoneNumber}</Paragraph>
-            <Paragraph style={styles.userInfo}>תפקיד: {user.role}</Paragraph>
+            <Text variant="bodyMedium" style={styles.userInfo}>
+              {user.phoneNumber}
+            </Text>
+            <Text variant="bodyMedium" style={styles.userInfo}>
+              תפקיד: {user.role}
+            </Text>
             {user.isBlocked && (
-              <Paragraph style={styles.blockedText}>
+              <Text variant="bodyMedium" style={styles.blockedText}>
                 חסום עד: {format(new Date(user.blockedUntil), 'dd/MM/yyyy')}
-              </Paragraph>
+              </Text>
             )}
           </Card.Content>
         </Card>
@@ -144,17 +146,17 @@ const UserDetailsScreen = ({ navigation }) => {
               <Title style={{ color: colors.text }}>
                 {appointments.length}
               </Title>
-              <Paragraph style={{ color: colors.placeholder }}>
+              <Text variant="bodyMedium" style={{ color: colors.placeholder }}>
                 תורים סה"כ
-              </Paragraph>
+              </Text>
             </View>
             <View style={styles.statBox}>
               <Title style={{ color: colors.text }}>
                 {user.cancellationCount || 0}
               </Title>
-              <Paragraph style={{ color: colors.placeholder }}>
+              <Text variant="bodyMedium" style={{ color: colors.placeholder }}>
                 ביטולים
-              </Paragraph>
+              </Text>
             </View>
           </Card.Content>
         </Card>
@@ -229,11 +231,11 @@ const UserDetailsScreen = ({ navigation }) => {
           contentContainerStyle={styles.modal}
         >
           <Title style={styles.modalTitle}>חסום משתמש</Title>
-          <Paragraph style={styles.modalSubtitle}>
+          <Text variant="bodyMedium" style={styles.modalSubtitle}>
             בחר למשך כמה ימים לחסום את המשתמש:
-          </Paragraph>
+          </Text>
           <ScrollPicker
-            dataSource={Array.from({ length: 90 }, (_, i) => i + 1)} // Creates an array from 1 to 90
+            dataSource={Array.from({ length: 90 }, (_, i) => i + 1)}
             selectedIndex={blockDays - 1}
             onValueChange={(data) => setBlockDays(data)}
             wrapperHeight={180}
@@ -249,7 +251,7 @@ const UserDetailsScreen = ({ navigation }) => {
             <Button onPress={() => setBlockModalVisible(false)}>ביטול</Button>
             <Button
               mode="contained"
-              color={colors.notification}
+              buttonColor={colors.notification}
               onPress={handleBlockUser}
             >
               חסום

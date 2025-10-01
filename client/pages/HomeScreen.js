@@ -60,7 +60,7 @@ const HomeScreen = () => {
 
   const handleWhatsApp = () => {
     // Replace with your admin's WhatsApp number
-    Linking.openURL('https://wa.me/972501234567');
+    Linking.openURL('https://wa.me/972506849357');
   };
 
   const handleNavigation = () => {
@@ -188,7 +188,7 @@ const HomeScreen = () => {
           <Button
             icon="star"
             onPress={() => {
-              /* TODO: Link to app store */
+              /*Link to app store */
             }}
           >
             דרג אותנו

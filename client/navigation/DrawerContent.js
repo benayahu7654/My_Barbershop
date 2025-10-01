@@ -16,10 +16,11 @@ export function DrawerContent(props) {
   const { colors } = useTheme();
   const { user, logout } = useAuth();
 
-  // This function closes the drawer and then navigates
+  // UPDATED function to handle nested navigation
   const navigateToScreen = (screenName) => {
     props.navigation.closeDrawer();
-    props.navigation.navigate(screenName);
+    // We navigate to the Stack and then specify the screen inside it
+    props.navigation.navigate('HomeStack', { screen: screenName });
   };
 
   return (

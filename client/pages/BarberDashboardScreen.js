@@ -1,25 +1,16 @@
 // pages/BarberDashboardScreen.js
-
 import React, { useState, useCallback } from 'react';
 import {
   View,
   StyleSheet,
-  ScrollView,
   FlatList,
   ActivityIndicator,
+  SafeAreaView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  Text,
-  useTheme,
-  Card,
-  Title,
-  Paragraph,
-  Button,
-  List,
-} from 'react-native-paper';
+import { Text, useTheme, Card, Title, Button, List } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
-import { format } from 'date-fns';
+import { format, isToday } from 'date-fns';
+import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
@@ -62,32 +53,36 @@ const BarberDashboardScreen = ({ navigation }) => {
     }, [token])
   );
 
-  const renderAppointmentItem = ({ item }) => (
-    <List.Item
-      key={item._id}
-      title={`${item.user?.firstName || ''} ${
-        item.user?.lastName || 'לקוח לא ידוע'
-      }`}
-      description={`${item.service?.name || 'שירות לא ידוע'}\nטלפון: ${
-        item.user?.phoneNumber || 'אין'
-      }`}
-      right={() => (
-        <Text style={styles.timeText}>
-          {format(new Date(item.startTime), 'HH:mm')}
-        </Text>
-      )}
-      left={(props) => (
-        <List.Icon {...props} icon="account-circle" color={colors.text} />
-      )}
-      style={styles.listItem}
-      titleStyle={{
-        color: colors.text,
-        textAlign: 'right',
-        fontWeight: 'bold',
-      }}
-      descriptionStyle={{ color: colors.placeholder, textAlign: 'right' }}
-    />
-  );
+  const renderAppointmentItem = ({ item }) => {
+    const appointmentDate = new Date(item.startTime);
+    const dateText = isToday(appointmentDate)
+      ? 'היום'
+      : format(appointmentDate, 'EEEE, dd/MM', { locale: he });
+
+    return (
+      <Card style={styles.card}>
+        <Card.Title
+          title={`${item.user?.firstName || ''} ${
+            item.user?.lastName || 'לקוח לא ידוע'
+          }`}
+          subtitle={`${item.service?.name || 'שירות לא ידוע'} • ${
+            item.user?.phoneNumber || 'טלפון לא זמין'
+          }`}
+          titleStyle={styles.cardTitle}
+          subtitleStyle={styles.cardSubtitle}
+          left={(props) => <List.Icon {...props} icon="account-circle" />}
+          right={(props) => (
+            <Title {...props} style={styles.timeText}>
+              {format(appointmentDate, 'HH:mm')}
+            </Title>
+          )}
+        />
+        <Card.Content>
+          <Text style={styles.dateText}>{dateText}</Text>
+        </Card.Content>
+      </Card>
+    );
+  };
 
   if (isLoading) {
     return (
@@ -101,9 +96,7 @@ const BarberDashboardScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Title style={styles.title}>לוח הבקרה שלי</Title>
-      </View>
+      <Title style={styles.title}>לוח הבקרה שלי</Title>
 
       <View style={styles.navContainer}>
         <Button
@@ -120,7 +113,7 @@ const BarberDashboardScreen = ({ navigation }) => {
           style={styles.navButton}
           onPress={() => navigation.navigate('BarberMessages')}
         >
-          שלח הודעה למנהל
+          שלח הודעה
         </Button>
         <Button
           icon="clipboard-list-outline"
@@ -132,13 +125,14 @@ const BarberDashboardScreen = ({ navigation }) => {
         </Button>
       </View>
 
-      <Title style={styles.listTitle}>התורים להיום והלאה</Title>
+      <Title style={styles.listTitle}>התורים הקרובים</Title>
 
       {appointments.length > 0 ? (
         <FlatList
           data={appointments}
           renderItem={renderAppointmentItem}
           keyExtractor={(item) => item._id}
+          contentContainerStyle={{ paddingHorizontal: 10 }}
         />
       ) : (
         <View style={styles.noAppointmentsContainer}>
@@ -153,47 +147,45 @@ const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: { padding: 20 },
-    title: { textAlign: 'center', fontSize: 26, fontWeight: 'bold' },
+    title: {
+      textAlign: 'center',
+      fontSize: 26,
+      fontWeight: 'bold',
+      marginVertical: 20,
+    },
     navContainer: {
       flexDirection: 'row',
-      justifyContent: 'space-around',
+      justifyContent: 'center',
       paddingHorizontal: 10,
       marginBottom: 20,
     },
-    navButton: {
-      flex: 1,
-      marginHorizontal: 5,
-    },
+    navButton: { marginHorizontal: 5 },
     listTitle: {
       textAlign: 'right',
       paddingHorizontal: 20,
       fontSize: 20,
       marginBottom: 10,
     },
-    listItem: {
+    card: {
       backgroundColor: colors.surface,
       marginHorizontal: 15,
-      marginBottom: 8,
-      borderRadius: 8,
-      paddingVertical: 5,
+      marginBottom: 10,
     },
+    cardTitle: { textAlign: 'right', fontWeight: 'bold' },
+    cardSubtitle: { textAlign: 'right', color: colors.placeholder },
     timeText: {
       color: colors.primary,
-      fontSize: 16,
       fontWeight: 'bold',
+      marginRight: 15,
       alignSelf: 'center',
-      marginRight: 10,
     },
+    dateText: { textAlign: 'right', color: colors.placeholder, marginTop: 5 },
     noAppointmentsContainer: {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    noAppointmentsText: {
-      color: colors.placeholder,
-      fontSize: 18,
-    },
+    noAppointmentsText: { color: colors.placeholder, fontSize: 18 },
   });
 
 export default BarberDashboardScreen;

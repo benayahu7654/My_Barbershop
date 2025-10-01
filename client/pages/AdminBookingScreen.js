@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+// pages/AdminBookingScreen.js
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   StyleSheet,
@@ -14,29 +15,20 @@ import {
   Title,
   Paragraph,
   Avatar,
+  useTheme,
 } from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
-import { addMinutes, format, addDays } from 'date-fns';
+import { addMinutes, format, addDays, getYear, getMonth } from 'date-fns';
 import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
 
-// --- Colors (Hardcoded for simplicity) ---
-const colors = {
-  primary: '#BB86FC',
-  background: '#121212',
-  surface: '#1E1E1E',
-  text: '#FFFFFF',
-  placeholder: 'rgba(255, 255, 255, 0.7)',
-  notification: '#FF453A',
-};
-
-const StepHeader = ({ title, currentStep, stepNumber }) => (
-  <View style={styles.stepContainer}>
+const StepHeader = ({ title, currentStep, stepNumber, colors }) => (
+  <View style={createStyles(colors).stepContainer}>
     <Title
       style={[
-        styles.stepTitle,
-        currentStep > stepNumber && styles.stepTitleCompleted,
+        createStyles(colors).stepTitle,
+        currentStep > stepNumber && createStyles(colors).stepTitleCompleted,
       ]}
     >
       {title}
@@ -45,6 +37,8 @@ const StepHeader = ({ title, currentStep, stepNumber }) => (
 );
 
 const AdminBookingScreen = ({ navigation }) => {
+  const { colors } = useTheme();
+  const styles = createStyles(colors);
   const { token } = useAuth();
 
   const [step, setStep] = useState(1);
@@ -52,6 +46,7 @@ const AdminBookingScreen = ({ navigation }) => {
   const [barbers, setBarbers] = useState([]);
   const [barberServices, setBarberServices] = useState([]);
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [monthlyAvailability, setMonthlyAvailability] = useState({});
 
   const [selectedClient, setSelectedClient] = useState(null);
   const [selectedBarber, setSelectedBarber] = useState(null);
@@ -64,12 +59,13 @@ const AdminBookingScreen = ({ navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');
 
   const upcomingDays = useMemo(
-    () => Array.from({ length: 14 }, (_, i) => addDays(new Date(), i)),
+    () => Array.from({ length: 30 }, (_, i) => addDays(new Date(), i)),
     []
   );
 
   useEffect(() => {
     const loadInitialData = async () => {
+      setIsLoading(true);
       try {
         const [usersRes, barbersRes] = await Promise.all([
           fetch(`${serverBaseUrl}/api/admin/users`, {
@@ -112,6 +108,30 @@ const AdminBookingScreen = ({ navigation }) => {
   }, [selectedBarber]);
 
   useEffect(() => {
+    if (!selectedService || !selectedBarber) return;
+    const fetchMonthlyAvailability = async () => {
+      setIsLoading(true);
+      const today = new Date();
+      try {
+        const res = await fetch(
+          `${serverBaseUrl}/api/availability/monthly?year=${getYear(
+            today
+          )}&month=${getMonth(today) + 1}&serviceId=${
+            selectedService._id
+          }&barberId=${selectedBarber._id}`
+        );
+        const data = await res.json();
+        if (data.success) setMonthlyAvailability(data.data.availability);
+      } catch (e) {
+        Toast.show({ type: 'error', text1: 'שגיאה בטעינת זמינות' });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchMonthlyAvailability();
+  }, [selectedService, selectedBarber]);
+
+  useEffect(() => {
     if (!selectedDate || !selectedService || !selectedBarber) return;
     const fetchSlots = async () => {
       setIsLoading(true);
@@ -132,47 +152,27 @@ const AdminBookingScreen = ({ navigation }) => {
   }, [selectedDate, selectedService, selectedBarber]);
 
   const filteredUsers = useMemo(() => {
-    if (!searchQuery) return users.slice(0, 15);
+    if (!searchQuery) return users.slice(0, 10); // Show first 10 by default
     return users
       .filter(
         (u) =>
           u.firstName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          u.lastName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
           u.phoneNumber?.includes(searchQuery)
       )
-      .slice(0, 15);
+      .slice(0, 10);
   }, [users, searchQuery]);
 
   const handleConfirmBooking = async () => {
-    // בדיקה מקדימה: האם לשירות יש משך זמן תקין?
-    // שים לב שהבדיקה כאן עודכנה גם כן
-    if (
-      !selectedService ||
-      typeof selectedService.durationInMinutes !== 'number' ||
-      selectedService.durationInMinutes <= 0
-    ) {
-      Toast.show({
-        type: 'error',
-        text1: 'שגיאה',
-        text2: 'לשירות שנבחר אין משך זמן מוגדר. נא לעדכן את פרטי השירות.',
-      });
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const startTimeObject = new Date(
         `${format(selectedDate, 'yyyy-MM-dd')}T${selectedSlot}:00`
       );
-
-      // <-- !!! התיקון כאן !!!
       const endTimeObject = addMinutes(
         startTimeObject,
         selectedService.durationInMinutes
       );
-
-      if (isNaN(endTimeObject.getTime())) {
-        throw new Error('Calculation resulted in an invalid date.');
-      }
 
       const bookingData = {
         userId: selectedClient._id,
@@ -214,11 +214,21 @@ const AdminBookingScreen = ({ navigation }) => {
     <Card style={styles.card} onPress={onReset}>
       <Card.Title
         title={title}
-        titleStyle={{ color: colors.text }}
+        titleStyle={{ color: colors.text, textAlign: 'right' }}
         right={(props) => <Button {...props}>שנה</Button>}
+        rightStyle={{ marginRight: 10 }}
       />
     </Card>
   );
+
+  const resetToStep = (stepNum) => {
+    setStep(stepNum);
+    if (stepNum <= 1) setSelectedClient(null);
+    if (stepNum <= 2) setSelectedBarber(null);
+    if (stepNum <= 3) setSelectedService(null);
+    if (stepNum <= 4) setSelectedDate(null);
+    if (stepNum <= 5) setSelectedSlot(null);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -234,6 +244,7 @@ const AdminBookingScreen = ({ navigation }) => {
           title="שלב 1: בחירת לקוח"
           currentStep={step}
           stepNumber={1}
+          colors={colors}
         />
         {step === 1 && !isLoading && (
           <>
@@ -253,10 +264,12 @@ const AdminBookingScreen = ({ navigation }) => {
                 }}
               >
                 <Card.Content>
-                  <Title style={{ color: colors.text }}>
+                  <Title style={{ color: colors.text, textAlign: 'right' }}>
                     {user.firstName} {user.lastName}
                   </Title>
-                  <Paragraph style={{ color: colors.placeholder }}>
+                  <Paragraph
+                    style={{ color: colors.placeholder, textAlign: 'right' }}
+                  >
                     {user.phoneNumber}
                   </Paragraph>
                 </Card.Content>
@@ -268,7 +281,7 @@ const AdminBookingScreen = ({ navigation }) => {
           selectedClient &&
           renderSelectionCard(
             `${selectedClient.firstName} ${selectedClient.lastName}`,
-            () => setStep(1)
+            () => resetToStep(1)
           )}
 
         {step >= 2 && (
@@ -276,6 +289,7 @@ const AdminBookingScreen = ({ navigation }) => {
             title="שלב 2: בחירת ספר"
             currentStep={step}
             stepNumber={2}
+            colors={colors}
           />
         )}
         {step === 2 &&
@@ -291,7 +305,7 @@ const AdminBookingScreen = ({ navigation }) => {
             >
               <Card.Title
                 title={barber.name}
-                titleStyle={{ color: colors.text }}
+                titleStyle={{ color: colors.text, textAlign: 'right' }}
                 left={(props) => (
                   <Avatar.Image
                     {...props}
@@ -307,13 +321,14 @@ const AdminBookingScreen = ({ navigation }) => {
           ))}
         {step > 2 &&
           selectedBarber &&
-          renderSelectionCard(selectedBarber.name, () => setStep(2))}
+          renderSelectionCard(selectedBarber.name, () => resetToStep(2))}
 
         {step >= 3 && (
           <StepHeader
             title="שלב 3: בחירת שירות"
             currentStep={step}
             stepNumber={3}
+            colors={colors}
           />
         )}
         {step === 3 &&
@@ -330,44 +345,55 @@ const AdminBookingScreen = ({ navigation }) => {
               <Card.Title
                 title={service.name}
                 subtitle={`${service.price}₪`}
-                titleStyle={{ color: colors.text }}
-                subtitleStyle={{ color: colors.placeholder }}
+                titleStyle={{ color: colors.text, textAlign: 'right' }}
+                subtitleStyle={{
+                  color: colors.placeholder,
+                  textAlign: 'right',
+                }}
               />
             </Card>
           ))}
         {step > 3 &&
           selectedService &&
-          renderSelectionCard(selectedService.name, () => setStep(3))}
+          renderSelectionCard(selectedService.name, () => resetToStep(3))}
 
         {step >= 4 && (
           <StepHeader
             title="שלב 4: בחירת יום"
             currentStep={step}
             stepNumber={4}
+            colors={colors}
           />
         )}
-        {step === 4 && (
+        {step === 4 && !isLoading && (
           <View style={styles.gridContainer}>
-            {upcomingDays.map((day) => (
-              <Button
-                key={day.toString()}
-                mode="outlined"
-                style={styles.gridButton}
-                onPress={() => {
-                  setSelectedDate(day);
-                  setStep(5);
-                }}
-              >
-                {format(day, 'EEEE dd/MM', { locale: he })}
-              </Button>
-            ))}
+            {upcomingDays.map((day) => {
+              const dateString = format(day, 'yyyy-MM-dd');
+              const isAvailable =
+                monthlyAvailability[dateString]?.hasSlots ?? false;
+              return (
+                <Button
+                  key={day.toString()}
+                  mode="outlined"
+                  style={styles.gridButton}
+                  onPress={() => {
+                    setSelectedDate(day);
+                    setStep(5);
+                  }}
+                  disabled={!isAvailable}
+                  labelStyle={!isAvailable ? { color: '#555' } : {}}
+                >
+                  {format(day, 'EEEE dd/MM', { locale: he })}
+                </Button>
+              );
+            })}
           </View>
         )}
         {step > 4 &&
           selectedDate &&
           renderSelectionCard(
             format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he }),
-            () => setStep(4)
+            () => resetToStep(4)
           )}
 
         {step >= 5 && (
@@ -375,6 +401,7 @@ const AdminBookingScreen = ({ navigation }) => {
             title="שלב 5: בחירת שעה"
             currentStep={step}
             stepNumber={5}
+            colors={colors}
           />
         )}
         {step === 5 && !isLoading && (
@@ -394,13 +421,13 @@ const AdminBookingScreen = ({ navigation }) => {
                 </Button>
               ))
             ) : (
-              <Text style={styles.noSlotsText}>אין תורים פנויים</Text>
+              <Text style={styles.noSlotsText}>אין תורים פנויים ביום זה</Text>
             )}
           </View>
         )}
         {step > 5 &&
           selectedSlot &&
-          renderSelectionCard(`שעה: ${selectedSlot}`, () => setStep(5))}
+          renderSelectionCard(`שעה: ${selectedSlot}`, () => resetToStep(5))}
 
         {step === 6 && (
           <>
@@ -408,11 +435,12 @@ const AdminBookingScreen = ({ navigation }) => {
               title="שלב 6: אישור פרטים"
               currentStep={step}
               stepNumber={6}
+              colors={colors}
             />
             <Card style={styles.summaryCard}>
               <Card.Content>
                 <Paragraph style={styles.summaryText}>
-                  לקוח: {selectedClient.firstName}
+                  לקוח: {selectedClient.firstName} {selectedClient.lastName}
                 </Paragraph>
                 <Paragraph style={styles.summaryText}>
                   ספר: {selectedBarber.name}
@@ -434,7 +462,7 @@ const AdminBookingScreen = ({ navigation }) => {
                   loading={isSubmitting}
                   disabled={isSubmitting}
                   onPress={handleConfirmBooking}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, paddingVertical: 5 }}
                 >
                   אישור וקביעת תור
                 </Button>
@@ -447,42 +475,44 @@ const AdminBookingScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  container: { flex: 1, paddingHorizontal: 15 },
-  stepContainer: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
-    paddingBottom: 10,
-    marginVertical: 15,
-  },
-  stepTitle: { color: colors.placeholder },
-  stepTitleCompleted: { color: colors.text },
-  searchInput: {
-    backgroundColor: colors.surface,
-    marginBottom: 10,
-    textAlign: 'right',
-  },
-  card: { backgroundColor: colors.surface, marginVertical: 8 },
-  gridContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  gridButton: { width: '48%', marginVertical: 5 },
-  noSlotsText: {
-    color: colors.notification,
-    textAlign: 'center',
-    width: '100%',
-    marginVertical: 20,
-  },
-  summaryCard: { backgroundColor: colors.surface, marginVertical: 10 },
-  summaryText: {
-    fontSize: 16,
-    lineHeight: 24,
-    textAlign: 'right',
-    color: colors.text,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, paddingHorizontal: 15 },
+    stepContainer: {
+      borderBottomWidth: 1,
+      borderBottomColor: '#333',
+      paddingBottom: 10,
+      marginVertical: 15,
+    },
+    stepTitle: { color: colors.placeholder, textAlign: 'right' },
+    stepTitleCompleted: { color: colors.text, fontWeight: 'bold' },
+    searchInput: {
+      backgroundColor: colors.surface,
+      marginBottom: 10,
+      textAlign: 'right',
+    },
+    card: { backgroundColor: colors.surface, marginVertical: 8 },
+    gridContainer: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+    },
+    gridButton: { width: '48%', marginVertical: 5 },
+    noSlotsText: {
+      color: colors.notification,
+      textAlign: 'center',
+      width: '100%',
+      marginVertical: 20,
+      fontSize: 16,
+    },
+    summaryCard: { backgroundColor: colors.surface, marginVertical: 10 },
+    summaryText: {
+      fontSize: 16,
+      lineHeight: 26,
+      textAlign: 'right',
+      color: colors.text,
+    },
+  });
 
 export default AdminBookingScreen;

@@ -960,7 +960,8 @@ app.get(
       }
 
       const lists = await WaitingList.find(query)
-        .populate('users', 'firstName lastName phoneNumber')
+        // --- This line was updated ---
+        .populate('users', 'firstName lastName phoneNumber isBlocked')
         .populate('barber', 'name')
         .populate('service', 'name')
         .sort({ date: -1 });
@@ -1313,6 +1314,7 @@ app.get(
         startTime: { $gte: new Date() },
       })
         .populate('service', 'name durationInMinutes')
+        .populate('barber', 'name') // <-- This line was added
         .sort({ startTime: 1 });
 
       res.status(200).json({
