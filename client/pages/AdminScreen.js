@@ -1,6 +1,6 @@
 // pages/AdminScreen.js
 import React from 'react';
-import { SafeAreaView, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { useTheme, Card, Title, List } from 'react-native-paper';
 
 const AdminScreen = ({ navigation }) => {
@@ -19,19 +19,19 @@ const AdminScreen = ({ navigation }) => {
               title="ניהול לקוחות"
               left={(props) => <List.Icon {...props} icon="account-group" />}
               onPress={() => navigation.navigate('ManageUsers')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
             <List.Item
               title="ניהול ספרים"
               left={(props) => <List.Icon {...props} icon="content-cut" />}
               onPress={() => navigation.navigate('ManageBarbers')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
             <List.Item
               title="ניהול שירותים"
               left={(props) => <List.Icon {...props} icon="toolbox-outline" />}
               onPress={() => navigation.navigate('ManageServices')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
           </Card.Content>
         </Card>
@@ -43,13 +43,13 @@ const AdminScreen = ({ navigation }) => {
               title="קבע תור ללקוח"
               left={(props) => <List.Icon {...props} icon="calendar-plus" />}
               onPress={() => navigation.navigate('AdminBooking')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
             <List.Item
               title="ניהול ימי חופשה"
               left={(props) => <List.Icon {...props} icon="calendar-remove" />}
               onPress={() => navigation.navigate('ManageClosures')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
             <List.Item
               title="רשימות המתנה"
@@ -57,7 +57,7 @@ const AdminScreen = ({ navigation }) => {
                 <List.Icon {...props} icon="clipboard-list-outline" />
               )}
               onPress={() => navigation.navigate('AdminWaitingList')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
           </Card.Content>
         </Card>
@@ -71,13 +71,13 @@ const AdminScreen = ({ navigation }) => {
                 <List.Icon {...props} icon="email-multiple-outline" />
               )}
               onPress={() => navigation.navigate('AdminMessages')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
             <List.Item
               title="הגדרות כלליות"
               left={(props) => <List.Icon {...props} icon="cog" />}
               onPress={() => navigation.navigate('AdminSettings')}
-              titleStyle={{ textAlign: 'right' }}
+              titleStyle={styles.listItemTitle}
             />
           </Card.Content>
         </Card>
@@ -106,6 +106,11 @@ const createStyles = (colors) =>
       textAlign: 'right',
       marginBottom: 10,
       paddingRight: 10,
+      fontWeight: 'bold',
+      fontSize: 20,
+    },
+    listItemTitle: {
+      textAlign: 'right',
     },
   });
 

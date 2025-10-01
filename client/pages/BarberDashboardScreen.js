@@ -152,9 +152,10 @@ const createStyles = (colors) =>
       fontSize: 26,
       fontWeight: 'bold',
       marginVertical: 20,
+      color: colors.text,
     },
     navContainer: {
-      flexDirection: 'row',
+      flexDirection: 'row-reverse',
       justifyContent: 'center',
       paddingHorizontal: 10,
       marginBottom: 20,
@@ -165,13 +166,14 @@ const createStyles = (colors) =>
       paddingHorizontal: 20,
       fontSize: 20,
       marginBottom: 10,
+      color: colors.text,
     },
     card: {
       backgroundColor: colors.surface,
       marginHorizontal: 15,
       marginBottom: 10,
     },
-    cardTitle: { textAlign: 'right', fontWeight: 'bold' },
+    cardTitle: { textAlign: 'right', fontWeight: 'bold', color: colors.text },
     cardSubtitle: { textAlign: 'right', color: colors.placeholder },
     timeText: {
       color: colors.primary,

@@ -28,7 +28,7 @@ const StepHeader = ({ title, currentStep, stepNumber, colors }) => (
     <Title
       style={[
         createStyles(colors).stepTitle,
-        currentStep > stepNumber && createStyles(colors).stepTitleCompleted,
+        currentStep >= stepNumber && createStyles(colors).stepTitleCompleted,
       ]}
     >
       {title}
@@ -152,7 +152,7 @@ const AdminBookingScreen = ({ navigation }) => {
   }, [selectedDate, selectedService, selectedBarber]);
 
   const filteredUsers = useMemo(() => {
-    if (!searchQuery) return users.slice(0, 10); // Show first 10 by default
+    if (!searchQuery) return users.slice(0, 10);
     return users
       .filter(
         (u) =>
@@ -496,7 +496,7 @@ const createStyles = (colors) =>
     gridContainer: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      justifyContent: 'space-between',
+      justifyContent: 'space-around',
     },
     gridButton: { width: '48%', marginVertical: 5 },
     noSlotsText: {
