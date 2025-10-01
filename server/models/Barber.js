@@ -45,7 +45,6 @@ const barberSchema = new mongoose.Schema(
     slotInterval: {
       type: Number,
       default: 15,
-      enum: [],
     },
     profileImageUrl: {
       type: String,
