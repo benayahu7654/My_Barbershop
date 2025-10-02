@@ -1,4 +1,3 @@
-// pages/SignUpScreen.js
 import React, { useState } from 'react';
 import {
   View,
@@ -11,7 +10,6 @@ import {
   TextInput,
   Button,
   Title,
-  Paragraph,
   useTheme,
   HelperText,
   Checkbox,
@@ -167,6 +165,7 @@ const createStyles = (colors) =>
       fontWeight: 'bold',
       textAlign: 'center',
       marginBottom: 40,
+      color: colors.text,
     },
     input: { marginBottom: 15, textAlign: 'right' },
     termsContainer: {

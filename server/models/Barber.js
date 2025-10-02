@@ -30,6 +30,10 @@ const barberSchema = new mongoose.Schema(
         ref: 'Service',
       },
     ],
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
     workingHours: {
       type: [dailyHoursSchema],
       default: () =>

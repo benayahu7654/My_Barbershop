@@ -117,6 +117,26 @@ const authMiddleware = (req, res, next) => {
   });
 };
 
+// Primary Admin Authentication Middleware
+const primaryAdminMiddleware = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (user && user.isPrimaryAdmin) {
+      next();
+    } else {
+      res.status(403).json({
+        success: false,
+        message: 'Forbidden: primary admin access required.',
+      });
+    }
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Server error during primary admin check.',
+    });
+  }
+};
+
 // Admin Authentication Middleware
 const adminMiddleware = (req, res, next) => {
   if (req.user && req.user.role === 'admin') {
@@ -266,6 +286,26 @@ app.put(
         success: false,
         message: 'Server error toggling service status.',
       });
+    }
+  }
+);
+
+// Primary Admin: Get a list of all other admins
+app.get(
+  '/api/admin/admins',
+  [authMiddleware, primaryAdminMiddleware],
+  async (req, res) => {
+    try {
+      // Find all users with the 'admin' role, excluding the primary admin themselves
+      const admins = await User.find({
+        role: 'admin',
+        isPrimaryAdmin: false,
+      }).select('firstName lastName phoneNumber');
+
+      res.status(200).json({ success: true, data: admins });
+    } catch (error) {
+      console.error('Error fetching admin list:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
     }
   }
 );
@@ -432,17 +472,13 @@ app.put(
         workingHours: tempBarber.workingHours,
       });
       await newBarberProfile.save();
-
       await Appointment.updateMany(
         { barber: barberId, startTime: { $gte: new Date() } },
         { $set: { barber: newBarberProfile._id } }
       );
-
       userToLink.role = 'barber';
       await userToLink.save();
-
       await Barber.findByIdAndDelete(barberId);
-
       res.status(200).json({
         success: true,
         message:
@@ -630,22 +666,13 @@ app.put(
   async (req, res) => {
     try {
       const { role } = req.body;
-      const userToUpdateId = req.params.id;
+      const userToUpdate = await User.findById(req.params.id);
 
-      if (!role || !['client', 'admin', 'barber'].includes(role)) {
-        return res
-          .status(400)
-          .json({ success: false, message: 'A valid role is required.' });
-      }
-
-      const userToUpdate = await User.findById(userToUpdateId);
       if (!userToUpdate) {
         return res
           .status(404)
           .json({ success: false, message: 'User not found.' });
       }
-
-      // Protection logic for the Primary Admin
       if (userToUpdate.isPrimaryAdmin && role !== 'admin') {
         return res.status(403).json({
           success: false,
@@ -654,6 +681,19 @@ app.put(
       }
 
       userToUpdate.role = role;
+
+      if (role === 'barber') {
+        const existingBarberProfile = await Barber.findOne({
+          userAccount: userToUpdate._id,
+        });
+        if (!existingBarberProfile) {
+          const newBarber = new Barber({
+            name: `${userToUpdate.firstName} ${userToUpdate.lastName}`,
+            userAccount: userToUpdate._id,
+          });
+          await newBarber.save();
+        }
+      }
       await userToUpdate.save();
       res.status(200).json({
         success: true,
@@ -661,11 +701,11 @@ app.put(
         data: userToUpdate,
       });
     } catch (error) {
-      console.error('Error updating user role:', error);
       res.status(500).json({ success: false, message: 'Server error.' });
     }
   }
 );
+
 // Admin Endpoint to update a barber's details (including services and profile image)
 app.put(
   '/api/admin/barbers/:id/details',
@@ -732,6 +772,58 @@ app.put(
       });
     } catch (error) {
       console.error(`Error updating setting for key: ${req.params.key}`, error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin: Deactivate/Reactivate a barber
+app.put(
+  '/api/admin/barbers/:id/toggle-status',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const barber = await Barber.findById(req.params.id);
+      if (!barber) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+      barber.isActive = !barber.isActive;
+      await barber.save();
+      res.status(200).json({
+        success: true,
+        message: `Barber status updated to ${
+          barber.isActive ? 'active' : 'inactive'
+        }.`,
+        data: barber,
+      });
+    } catch (error) {
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin: Delete a barber
+app.delete(
+  '/api/admin/barbers/:id',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const barber = await Barber.findByIdAndDelete(req.params.id);
+      if (!barber) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+      // Optional: Find the linked user and demote them back to 'client'
+      if (barber.userAccount) {
+        await User.findByIdAndUpdate(barber.userAccount, { role: 'client' });
+      }
+      res
+        .status(200)
+        .json({ success: true, message: 'Barber deleted successfully.' });
+    } catch (error) {
       res.status(500).json({ success: false, message: 'Server error.' });
     }
   }
@@ -1127,6 +1219,102 @@ app.get(
   }
 );
 
+// Admin: Update ANY barber's gallery
+app.put(
+  '/api/admin/barbers/:id/gallery',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const { gallery, preferredImage } = req.body;
+      const barber = await Barber.findById(req.params.id);
+
+      if (!barber) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Barber not found.' });
+      }
+
+      if (gallery) barber.gallery = gallery;
+      if (preferredImage) barber.preferredImage = preferredImage;
+
+      await barber.save();
+      res.status(200).json({
+        success: true,
+        message: 'Gallery updated successfully by admin.',
+        data: barber,
+      });
+    } catch (error) {
+      console.error('Error updating barber gallery by admin:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Admin: Get ALL barbers (including inactive ones)
+app.get(
+  '/api/admin/barbers',
+  [authMiddleware, adminMiddleware],
+  async (req, res) => {
+    try {
+      const barbers = await Barber.find({}).populate(
+        'userAccount',
+        'phoneNumber'
+      );
+      res.status(200).json({
+        success: true,
+        count: barbers.length,
+        data: barbers,
+      });
+    } catch (error) {
+      console.error('Error fetching all barbers for admin:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while fetching barbers.',
+      });
+    }
+  }
+);
+
+//////////////////////////////////////////
+
+//=================================================================
+
+// Barber: Get their own appointments (today and future)
+app.get(
+  '/api/barbers/me/appointments',
+  [authMiddleware, barberProfileMiddleware],
+  async (req, res) => {
+    try {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const appointments = await Appointment.find({
+        barber: req.barber._id,
+        startTime: { $gte: today },
+      })
+        .populate('user', 'firstName lastName phoneNumber')
+        .populate('service', 'name')
+        .sort({ startTime: 1 });
+
+      res.status(200).json({ success: true, data: appointments });
+    } catch (error) {
+      console.error('Error fetching appointments for barber:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Barber: Get their own profile details
+app.get(
+  '/api/barbers/me',
+  [authMiddleware, barberProfileMiddleware],
+  (req, res) => {
+    // The barberProfileMiddleware already found the barber profile and attached it as req.barber
+    res.status(200).json({ success: true, data: req.barber });
+  }
+);
+//=================================================================
+
 // Endpoint to find the next 5 available slots for a given service across all barbers
 app.get(
   '/api/appointments/next-available',
@@ -1247,46 +1435,6 @@ app.get(
   }
 );
 
-//////////////////////////////////////////
-
-//=================================================================
-
-// Barber: Get their own appointments (today and future)
-app.get(
-  '/api/barbers/me/appointments',
-  [authMiddleware, barberProfileMiddleware],
-  async (req, res) => {
-    try {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const appointments = await Appointment.find({
-        barber: req.barber._id,
-        startTime: { $gte: today },
-      })
-        .populate('user', 'firstName lastName phoneNumber')
-        .populate('service', 'name')
-        .sort({ startTime: 1 });
-
-      res.status(200).json({ success: true, data: appointments });
-    } catch (error) {
-      console.error('Error fetching appointments for barber:', error);
-      res.status(500).json({ success: false, message: 'Server error.' });
-    }
-  }
-);
-
-// Barber: Get their own profile details
-app.get(
-  '/api/barbers/me',
-  [authMiddleware, barberProfileMiddleware],
-  (req, res) => {
-    // The barberProfileMiddleware already found the barber profile and attached it as req.barber
-    res.status(200).json({ success: true, data: req.barber });
-  }
-);
-//=================================================================
-
 // Endpoint to get the logged-in user's PAST appointments (up to a month ago)
 app.get(
   '/api/appointments/my-appointments/past',
@@ -1338,37 +1486,6 @@ app.put(
       });
     } catch (error) {
       console.error('Error updating barber gallery:', error);
-      res.status(500).json({ success: false, message: 'Server error.' });
-    }
-  }
-);
-
-// Admin: Update ANY barber's gallery
-app.put(
-  '/api/admin/barbers/:id/gallery',
-  [authMiddleware, adminMiddleware],
-  async (req, res) => {
-    try {
-      const { gallery, preferredImage } = req.body;
-      const barber = await Barber.findById(req.params.id);
-
-      if (!barber) {
-        return res
-          .status(404)
-          .json({ success: false, message: 'Barber not found.' });
-      }
-
-      if (gallery) barber.gallery = gallery;
-      if (preferredImage) barber.preferredImage = preferredImage;
-
-      await barber.save();
-      res.status(200).json({
-        success: true,
-        message: 'Gallery updated successfully by admin.',
-        data: barber,
-      });
-    } catch (error) {
-      console.error('Error updating barber gallery by admin:', error);
       res.status(500).json({ success: false, message: 'Server error.' });
     }
   }
@@ -1615,18 +1732,16 @@ app.post('/api/appointments', authMiddleware, async (req, res) => {
 // Endpoint to get all barbers
 app.get('/api/barbers', async (req, res) => {
   try {
-    const barbers = await Barber.find({}).populate(
+    const barbers = await Barber.find({ isActive: true }).populate(
       'userAccount',
       'phoneNumber'
     );
-
     res.status(200).json({
       success: true,
       count: barbers.length,
       data: barbers,
     });
   } catch (error) {
-    console.error('Error fetching barbers:', error);
     res.status(500).json({
       success: false,
       message: 'Server error while fetching barbers.',
@@ -2039,6 +2154,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
         lastName: user.lastName,
         phoneNumber: user.phoneNumber,
         role: user.role,
+        isPrimaryAdmin: user.isPrimaryAdmin,
       },
     });
   } catch (error) {

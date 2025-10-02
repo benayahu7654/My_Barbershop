@@ -1,4 +1,3 @@
-// pages/LoginScreen.js
 import React, { useState } from 'react';
 import {
   View,
@@ -21,13 +20,12 @@ import {
 const LoginScreen = ({ navigation }) => {
   const { login } = useAuth();
   const { colors } = useTheme();
-  const styles = createStyles(colors);
 
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [isOtpInputVisible, setIsOtpInputVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [feedback, setFeedback] = useState({ message: '', type: '' }); // type can be 'error' or 'info'
+  const [feedback, setFeedback] = useState({ message: '', type: '' });
 
   const handleSendOtp = async () => {
     Keyboard.dismiss();
@@ -96,6 +94,8 @@ const LoginScreen = ({ navigation }) => {
       setIsLoading(false);
     }
   };
+
+  const styles = createStyles(colors);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -182,6 +182,7 @@ const createStyles = (colors) =>
       fontWeight: 'bold',
       textAlign: 'center',
       marginBottom: 10,
+      color: colors.text,
     },
     subtitle: {
       fontSize: 16,

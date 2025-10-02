@@ -1,5 +1,4 @@
-// pages/VerifyOtpScreen.js
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, Keyboard, SafeAreaView } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
@@ -21,7 +20,6 @@ const VerifyOtpScreen = ({ route, navigation }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState({ message: '', type: 'error' });
 
-  // Extract params from navigation
   const { phoneNumberToVerify, context, signUpDetails } = route.params || {};
 
   const handleVerifyOtp = async () => {
@@ -82,7 +80,7 @@ const VerifyOtpScreen = ({ route, navigation }) => {
           keyboardType="numeric"
           maxLength={4}
           disabled={isLoading}
-          autoFocus={true} // Automatically focus on the input
+          autoFocus={true}
         />
 
         <HelperText
@@ -117,6 +115,7 @@ const createStyles = (colors) =>
       fontWeight: 'bold',
       textAlign: 'center',
       marginBottom: 10,
+      color: colors.text,
     },
     subtitle: {
       fontSize: 16,
@@ -124,7 +123,7 @@ const createStyles = (colors) =>
       color: colors.placeholder,
       marginBottom: 40,
     },
-    input: { marginBottom: 20, textAlign: 'center' }, // Centered text for OTP
+    input: { marginBottom: 20, textAlign: 'center' },
     button: { paddingVertical: 8 },
     buttonLabel: { fontSize: 16 },
     helperText: { textAlign: 'center', fontSize: 14, marginBottom: 20 },

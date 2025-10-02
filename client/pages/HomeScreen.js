@@ -1,3 +1,4 @@
+// pages/HomeScreen.js
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -28,47 +29,38 @@ const HomeScreen = () => {
 
   const [bannerMessage, setBannerMessage] = useState('');
   const [featuredBarbers, setFeaturedBarbers] = useState([]);
+  const [links, setLinks] = useState({ whatsapp: '', navigation: '' });
 
-  // Fetch data for the home screen with improved error handling
   useFocusEffect(
     useCallback(() => {
       const fetchData = async () => {
         try {
-          const urls = [
-            `${serverBaseUrl}/api/settings/homeScreenMessage`,
-            `${serverBaseUrl}/api/home/featured-images`,
-          ];
+          const [settingsRes, barbersRes, whatsappRes, navigationRes] =
+            await Promise.all([
+              fetch(`${serverBaseUrl}/api/settings/homeScreenMessage`),
+              fetch(`${serverBaseUrl}/api/home/featured-images`),
+              fetch(`${serverBaseUrl}/api/settings/whatsappLink`),
+              fetch(`${serverBaseUrl}/api/settings/navigationLink`),
+            ]);
 
-          const responses = await Promise.all(urls.map((url) => fetch(url)));
+          const settingsData = await settingsRes.json();
+          if (settingsData.success) setBannerMessage(settingsData.data.value);
 
-          // This block will give us a better error message if the server responds with HTML
-          for (const res of responses) {
-            if (!res.ok) {
-              const errorText = await res.text();
-              console.error(
-                `Server Error for ${res.url}: Status ${res.status}`,
-                errorText
-              );
-              throw new Error(`השרת החזיר שגיאה. בדוק את הלוגים.`);
-            }
-          }
+          const barbersData = await barbersRes.json();
+          if (barbersData.success) setFeaturedBarbers(barbersData.data);
 
-          const [settingsData, barbersData] = await Promise.all(
-            responses.map((res) => res.json())
-          );
-
-          if (settingsData.success) {
-            setBannerMessage(settingsData.data.value);
-          }
-          if (barbersData.success) {
-            setFeaturedBarbers(barbersData.data);
-          }
+          const whatsappData = await whatsappRes.json();
+          const navigationData = await navigationRes.json();
+          setLinks({
+            whatsapp: whatsappData.success ? whatsappData.data.value : '',
+            navigation: navigationData.success ? navigationData.data.value : '',
+          });
         } catch (error) {
           console.error('Failed to fetch home screen data:', error);
           Toast.show({
             type: 'error',
-            text1: 'שגיאת נתונים',
-            text2: error.message,
+            text1: 'שגיאה',
+            text2: 'לא ניתן לטעון את נתוני מסך הבית.',
           });
         }
       };
@@ -76,22 +68,28 @@ const HomeScreen = () => {
     }, [])
   );
 
-  const handleWhatsApp = () => {
-    // Replace with your admin's WhatsApp number
-    Linking.openURL('https://wa.me/972501234567');
-  };
-
-  const handleNavigation = () => {
-    // Replace with your barbershop's address for Google Maps
-    const url = 'https://maps.google.com/?q=Your+Barbershop+Address';
-    Linking.openURL(url);
+  const handleLinkPress = (url) => {
+    if (url) {
+      Linking.openURL(url).catch((err) =>
+        Toast.show({
+          type: 'error',
+          text1: 'שגיאה',
+          text2: 'לא ניתן לפתוח את הקישור',
+        })
+      );
+    } else {
+      Toast.show({
+        type: 'info',
+        text1: 'מידע',
+        text2: 'הקישור אינו מוגדר במערכת.',
+      });
+    }
   };
 
   const styles = createStyles(colors);
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Header with Drawer Button */}
       <View style={styles.header}>
         <Title style={styles.headerTitle}>My Barbershop</Title>
         {user && (
@@ -103,19 +101,15 @@ const HomeScreen = () => {
           />
         )}
       </View>
-
       <ScrollView contentContainerStyle={styles.scrollContainer}>
-        {/* Banner Message */}
         {bannerMessage ? (
           <Text style={styles.banner}>{bannerMessage}</Text>
         ) : null}
 
-        {/* Welcome Text */}
         <Title style={styles.welcomeText}>
           היי {user ? user.firstName : 'אורח'}!
         </Title>
 
-        {/* Main Action Buttons in a Card */}
         <Card style={styles.card}>
           <Card.Content>
             {user ? (
@@ -180,7 +174,6 @@ const HomeScreen = () => {
           </Card.Content>
         </Card>
 
-        {/* Featured Barbers Gallery */}
         {featuredBarbers.length > 0 && (
           <View style={styles.section}>
             <Title style={styles.sectionTitle}>הצוות שלנו</Title>
@@ -207,18 +200,23 @@ const HomeScreen = () => {
           </View>
         )}
 
-        {/* Footer Actions */}
         <View style={styles.footer}>
-          <Button icon="map-marker" onPress={handleNavigation}>
+          <Button
+            icon="map-marker"
+            onPress={() => handleLinkPress(links.navigation)}
+          >
             נווט אלינו
           </Button>
-          <Button icon="whatsapp" onPress={handleWhatsApp}>
+          <Button
+            icon="whatsapp"
+            onPress={() => handleLinkPress(links.whatsapp)}
+          >
             צור קשר
           </Button>
           <Button
             icon="star"
             onPress={() => {
-              /* TODO: Link to app store */
+              /*Link to app store */
             }}
           >
             דרג אותנו
@@ -244,7 +242,7 @@ const createStyles = (colors) =>
       fontWeight: 'bold',
     },
     scrollContainer: {
-      paddingBottom: 40, // Add space at the bottom
+      paddingBottom: 40,
     },
     banner: {
       backgroundColor: colors.primary,
@@ -255,20 +253,19 @@ const createStyles = (colors) =>
       fontWeight: '500',
       marginHorizontal: 10,
       borderRadius: 8,
-      overflow: 'hidden', // Ensures borderRadius is applied to the background
-    },
-    content: {
-      padding: 20,
+      overflow: 'hidden',
     },
     welcomeText: {
       fontSize: 32,
       fontWeight: 'bold',
       color: colors.text,
       textAlign: 'right',
-      marginBottom: 20,
+      marginVertical: 20,
+      paddingHorizontal: 20,
     },
     card: {
       backgroundColor: colors.surface,
+      marginHorizontal: 20,
       padding: 10,
     },
     mainButton: {
@@ -284,7 +281,7 @@ const createStyles = (colors) =>
       fontWeight: 'bold',
     },
     section: {
-      marginTop: 20,
+      marginTop: 30,
     },
     sectionTitle: {
       textAlign: 'right',

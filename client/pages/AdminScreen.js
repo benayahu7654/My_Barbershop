@@ -1,11 +1,13 @@
 // pages/AdminScreen.js
 import React from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, ScrollView, StyleSheet } from 'react-native';
 import { useTheme, Card, Title, List } from 'react-native-paper';
+import { useAuth } from '../context/AuthContext';
 
 const AdminScreen = ({ navigation }) => {
   const { colors } = useTheme();
   const styles = createStyles(colors);
+  const { user } = useAuth();
 
   return (
     <SafeAreaView style={styles.container}>
@@ -33,6 +35,16 @@ const AdminScreen = ({ navigation }) => {
               onPress={() => navigation.navigate('ManageServices')}
               titleStyle={styles.listItemTitle}
             />
+            {user?.isPrimaryAdmin && (
+              <List.Item
+                title="ניהול מנהלים"
+                left={(props) => (
+                  <List.Icon {...props} icon="account-supervisor" />
+                )}
+                onPress={() => navigation.navigate('AdminList')}
+                titleStyle={styles.listItemTitle}
+              />
+            )}
           </Card.Content>
         </Card>
 

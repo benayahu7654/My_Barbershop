@@ -67,6 +67,12 @@ export function DrawerContent(props) {
               )}
               onPress={() => navigateToScreen('MyAppointments')}
             />
+            <DrawerItem
+              label={() => (
+                <Text style={{ color: colors.text }}>הצוות שלנו</Text>
+              )}
+              onPress={() => navigateToScreen('OurTeam')}
+            />
           </Drawer.Section>
 
           {/* Admin and Barber specific links */}
