@@ -2005,6 +2005,9 @@ app.get('/api/services', async (req, res) => {
 app.post('/api/auth/request-otp', async (req, res) => {
   const { phoneNumber } = req.body;
 
+  // Set to true for development (log OTP), false for production (send SMS) --
+  const isDevelopment = true;
+
   if (!phoneNumber) {
     return res
       .status(400)
@@ -2020,41 +2023,37 @@ app.post('/api/auth/request-otp', async (req, res) => {
   }
 
   const otp = generateOtp();
-
   const expirationTime = Date.now() + 10 * 60 * 1000;
   otpStore[phoneNumber] = { code: otp, expiresAt: expirationTime };
 
-  console.log(
-    `Generated OTP for ${phoneNumber}: ${otp}. Stored until ${new Date(
-      expirationTime
-    ).toLocaleTimeString()}`
-  );
+  if (isDevelopment) {
+    console.log(`\n\n======================================`);
+    console.log(`=== OTP for ${phoneNumber} is: ${otp} ===`);
+    console.log(`======================================\n\n`);
 
-  const messageBody = `Your verification code for My_Barbershop is: ${otp}`;
-
-  let formattedPhoneNumber = phoneNumber;
-  if (phoneNumber && phoneNumber.startsWith('0') && phoneNumber.length === 10) {
-    formattedPhoneNumber = `+972${phoneNumber.substring(1)}`;
-  } else if (phoneNumber && !phoneNumber.startsWith('+')) {
-    console.warn(
-      `Phone number format from client might be incorrect: ${phoneNumber}`
-    );
-  }
-  console.log(`Formatted phone number for Twilio: ${formattedPhoneNumber}`);
-
-  const smsResult = await sendSms(formattedPhoneNumber, messageBody);
-
-  if (smsResult.success) {
+    // Send a success response immediately
     res.json({
       success: true,
-      message: `OTP sent to ${formattedPhoneNumber}. Please verify.`,
+      message: `OTP generated for ${phoneNumber}. Check server logs.`,
     });
   } else {
-    res.status(500).json({
-      success: false,
-      message: 'Failed to send OTP.',
-      error: smsResult.error,
-    });
+    // PRODUCTION MODE: Send real SMS ---
+    const messageBody = `Your verification code for My_Barbershop is: ${otp}`;
+    const formattedPhoneNumber = `+972${phoneNumber.substring(1)}`;
+    const smsResult = await sendSms(formattedPhoneNumber, messageBody);
+
+    if (smsResult.success) {
+      res.json({
+        success: true,
+        message: `OTP sent to ${formattedPhoneNumber}. Please verify.`,
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        message: 'Failed to send OTP.',
+        error: smsResult.error,
+      });
+    }
   }
 });
 

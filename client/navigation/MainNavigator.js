@@ -26,12 +26,12 @@ import EditUserScreen from '../pages/EditUserScreen';
 import AdminMessagesScreen from '../pages/AdminMessagesScreen';
 import AdminWaitingListScreen from '../pages/AdminWaitingListScreen';
 import AdminSettingsScreen from '../pages/AdminSettingsScreen';
-import AdminListScreen from './pages/AdminListScreen';
+import AdminListScreen from '../pages/AdminListScreen';
 import BarberDashboardScreen from '../pages/BarberDashboardScreen';
 import BarberGalleryScreen from '../pages/BarberGalleryScreen';
 import BarberMessagesScreen from '../pages/BarberMessagesScreen';
 import BarberWaitingListScreen from '../pages/BarberWaitingListScreen';
-import OurTeamScreen from './pages/OurTeamScreen';
+import OurTeamScreen from '../pages/OurTeamScreen';
 
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
