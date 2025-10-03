@@ -1,11 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// create context
-
 const AuthContext = createContext();
-
-// create provider
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -45,7 +41,6 @@ export const AuthProvider = ({ children }) => {
     try {
       setUser(null);
       setToken(null);
-
       await AsyncStorage.removeItem('userData');
       await AsyncStorage.removeItem('userToken');
     } catch (e) {

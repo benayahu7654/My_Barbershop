@@ -13,7 +13,8 @@ import {
   useTheme,
   ActivityIndicator,
   Searchbar,
-  FAB,
+  Card,
+  IconButton,
 } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
@@ -36,35 +37,39 @@ const ManageBarbersScreen = ({ navigation }) => {
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [userSearchQuery, setUserSearchQuery] = useState('');
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [barbersRes, usersRes] = await Promise.all([
-        fetch(`${serverBaseUrl}/api/admin/barbers`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${serverBaseUrl}/api/admin/users`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
+  useFocusEffect(
+    useCallback(() => {
+      const loadData = async () => {
+        setIsLoading(true);
+        try {
+          const [barbersRes, usersRes] = await Promise.all([
+            fetch(`${serverBaseUrl}/api/admin/barbers`, {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+            fetch(`${serverBaseUrl}/api/admin/users`, {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+          ]);
+          const barbersData = await barbersRes.json();
+          if (barbersData.success) setBarbers(barbersData.data);
+          const usersData = await usersRes.json();
+          if (usersData.success) setAllUsers(usersData.data);
+        } catch (error) {
+          Toast.show({
+            type: 'error',
+            text1: 'שגיאה',
+            text2: 'לא ניתן לטעון נתונים',
+          });
+        } finally {
+          setIsLoading(false);
+        }
+      };
 
-      const barbersData = await barbersRes.json();
-      if (barbersData.success) setBarbers(barbersData.data);
-
-      const usersData = await usersRes.json();
-      if (usersData.success) setAllUsers(usersData.data);
-    } catch (error) {
-      Toast.show({
-        type: 'error',
-        text1: 'שגיאה',
-        text2: 'לא ניתן לטעון נתונים',
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [token]);
-
-  useFocusEffect(fetchData);
+      if (token) {
+        loadData();
+      }
+    }, [token])
+  );
 
   const handleAddBarber = async () => {
     if (!newBarberName.trim()) return;
@@ -96,7 +101,7 @@ const ManageBarbersScreen = ({ navigation }) => {
       prev.map((b) =>
         b._id === barberId ? { ...b, isActive: !currentStatus } : b
       )
-    ); // Optimistic update
+    );
     try {
       await fetch(
         `${serverBaseUrl}/api/admin/barbers/${barberId}/toggle-status`,
@@ -107,7 +112,7 @@ const ManageBarbersScreen = ({ navigation }) => {
       );
     } catch (error) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
-      fetchData(); // Revert on error
+      fetchData();
     }
   };
 
@@ -263,12 +268,6 @@ const ManageBarbersScreen = ({ navigation }) => {
           </Text>
         }
       />
-      <FAB
-        style={styles.fab}
-        icon="plus"
-        label="הוסף ספר חירום"
-        onPress={() => setAddModalVisible(true)}
-      />
 
       <Portal>
         {/* Add Barber Modal */}
@@ -360,7 +359,7 @@ const createStyles = (colors) =>
     itemTitle: {
       textAlign: 'right',
       color: colors.text,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
     },
     itemDescription: {
       textAlign: 'right',
@@ -379,12 +378,7 @@ const createStyles = (colors) =>
       color: colors.text,
       marginLeft: 8,
     },
-    fab: {
-      position: 'absolute',
-      margin: 16,
-      right: 0,
-      bottom: 0,
-    },
+
     modal: {
       backgroundColor: colors.surface,
       padding: 20,

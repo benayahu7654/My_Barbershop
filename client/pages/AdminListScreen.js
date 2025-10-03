@@ -1,12 +1,6 @@
-// pages/AdminListScreen.js
 import React, { useState, useCallback } from 'react';
-import {
-  FlatList,
-  ActivityIndicator,
-  SafeAreaView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { FlatList, ActivityIndicator, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, useTheme, List, Title, Avatar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
@@ -41,6 +35,7 @@ const AdminListScreen = () => {
           setIsLoading(false);
         }
       };
+
       if (token) {
         fetchAdmins();
       }
@@ -57,24 +52,22 @@ const AdminListScreen = () => {
           label={(item.firstName?.[0] || 'A').toUpperCase()}
         />
       )}
-      titleStyle={{ textAlign: 'right' }}
-      descriptionStyle={{ textAlign: 'right' }}
+      titleStyle={{ textAlign: 'right', fontFamily: 'Rubik-Medium' }}
+      descriptionStyle={{ textAlign: 'right', color: colors.placeholder }}
       style={styles.listItem}
     />
   );
 
   if (isLoading) {
     return (
-      <ActivityIndicator
-        style={styles.loader}
-        size="large"
-        color={colors.primary}
-      />
+      <View style={styles.loader}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <Title style={styles.title}>רשימת מנהלים</Title>
       {admins.length > 0 ? (
         <FlatList
@@ -94,13 +87,23 @@ const AdminListScreen = () => {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    title: { textAlign: 'center', fontSize: 24, marginVertical: 20 },
+    loader: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    },
+    title: {
+      textAlign: 'center',
+      fontSize: 26,
+      marginVertical: 20,
+      fontFamily: 'Rubik-Bold',
+    },
     listItem: {
       backgroundColor: colors.surface,
       marginHorizontal: 15,
       marginVertical: 5,
-      borderRadius: 8,
+      borderRadius: 12,
     },
     emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     emptyText: { color: colors.placeholder, fontSize: 16 },

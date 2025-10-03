@@ -28,7 +28,7 @@ const ClosuresScreen = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useFocusEffect(
-    React.useCallback(() => {
+    useCallback(() => {
       const fetchClosures = async () => {
         setIsLoading(true);
         try {
@@ -49,7 +49,10 @@ const ClosuresScreen = () => {
           setIsLoading(false);
         }
       };
-      fetchClosures();
+
+      if (token) {
+        fetchClosures();
+      }
     }, [token])
   );
 
@@ -77,8 +80,7 @@ const ClosuresScreen = () => {
     const method = isSelectedDateClosed ? 'DELETE' : 'POST';
 
     // Ensure we send a consistent date format (start of day UTC)
-    const dateToSend = startOfDay(new Date(selectedDate));
-
+    const dateToSend = selectedDate;
     try {
       const response = await fetch(url, {
         method,
@@ -86,7 +88,7 @@ const ClosuresScreen = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ date: dateToSend.toISOString() }),
+        body: JSON.stringify({ date: dateToSend }),
       });
 
       const data = await response.json();
@@ -153,18 +155,40 @@ const ClosuresScreen = () => {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
-    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    loader: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
     title: {
       textAlign: 'center',
       fontSize: 24,
       marginVertical: 20,
       color: colors.text,
     },
-    calendar: { marginHorizontal: 15, borderRadius: 8, elevation: 4 },
-    actionContainer: { padding: 20, alignItems: 'center', marginTop: 10 },
-    selectedDateText: { fontSize: 18, color: colors.text, marginBottom: 20 },
-    button: { width: '80%', paddingVertical: 5 },
+    calendar: {
+      marginHorizontal: 15,
+      borderRadius: 8,
+      elevation: 4,
+    },
+    actionContainer: {
+      padding: 20,
+      alignItems: 'center',
+      marginTop: 10,
+    },
+    selectedDateText: {
+      fontSize: 18,
+      color: colors.text,
+      marginBottom: 20,
+    },
+    button: {
+      width: '80%',
+      paddingVertical: 5,
+    },
   });
 
 export default ClosuresScreen;

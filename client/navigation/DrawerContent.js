@@ -1,17 +1,10 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { DrawerContentScrollView, DrawerItem } from '@react-navigation/drawer';
-import {
-  useTheme,
-  Avatar,
-  Title,
-  Caption,
-  Drawer,
-  Text,
-  Divider,
-} from 'react-native-paper';
+import { useTheme, Avatar, Title, Drawer, Text } from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export function DrawerContent(props) {
   const { colors } = useTheme();
@@ -23,7 +16,10 @@ export function DrawerContent(props) {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.surface }}>
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: colors.surface }}
+      edges={['right', 'bottom', 'top']}
+    >
       <DrawerContentScrollView {...props}>
         <View style={styles.drawerContent}>
           <View style={styles.userInfoSection}>
@@ -36,21 +32,18 @@ export function DrawerContent(props) {
             <Title style={styles.title}>
               {user ? `${user.firstName} ${user.lastName}` : 'אורח'}
             </Title>
-            {user && (
-              <Caption style={styles.caption}>{user.phoneNumber}</Caption>
-            )}
           </View>
 
           <Drawer.Section style={styles.drawerSection}>
             <DrawerItem
-              icon={({ color, size }) => (
+              icon={({ size }) => (
                 <Icon name="home-outline" color={colors.text} size={size} />
               )}
               label={() => <Text style={{ color: colors.text }}>מסך הבית</Text>}
               onPress={() => navigateToScreen('Home')}
             />
             <DrawerItem
-              icon={({ color, size }) => (
+              icon={({ size }) => (
                 <Icon name="calendar-plus" color={colors.text} size={size} />
               )}
               label={() => (
@@ -59,7 +52,7 @@ export function DrawerContent(props) {
               onPress={() => navigateToScreen('Booking')}
             />
             <DrawerItem
-              icon={({ color, size }) => (
+              icon={({ size }) => (
                 <Icon name="calendar-clock" color={colors.text} size={size} />
               )}
               label={() => (
@@ -68,6 +61,13 @@ export function DrawerContent(props) {
               onPress={() => navigateToScreen('MyAppointments')}
             />
             <DrawerItem
+              icon={({ size }) => (
+                <Icon
+                  name="account-group-outline"
+                  color={colors.text}
+                  size={size}
+                />
+              )}
               label={() => (
                 <Text style={{ color: colors.text }}>הצוות שלנו</Text>
               )}
@@ -75,16 +75,17 @@ export function DrawerContent(props) {
             />
           </Drawer.Section>
 
-          {/* Admin and Barber specific links */}
           {(user?.role === 'admin' || user?.role === 'barber') && (
             <Drawer.Section
               title={
-                <Text style={{ color: colors.placeholder }}>פאנלים אישיים</Text>
+                <Text style={{ color: colors.placeholder, textAlign: 'right' }}>
+                  פאנלים אישיים
+                </Text>
               }
             >
               {user.role === 'admin' && (
                 <DrawerItem
-                  icon={({ color, size }) => (
+                  icon={({ size }) => (
                     <Icon
                       name="shield-crown-outline"
                       color={colors.text}
@@ -99,7 +100,7 @@ export function DrawerContent(props) {
               )}
               {(user.role === 'barber' || user.role === 'admin') && (
                 <DrawerItem
-                  icon={({ color, size }) => (
+                  icon={({ size }) => (
                     <Icon name="content-cut" color={colors.text} size={size} />
                   )}
                   label={() => (
@@ -113,7 +114,6 @@ export function DrawerContent(props) {
         </View>
       </DrawerContentScrollView>
 
-      {/* Logout Button */}
       {user && (
         <Drawer.Section style={styles.bottomDrawerSection}>
           <DrawerItem
@@ -122,7 +122,7 @@ export function DrawerContent(props) {
                 התנתק
               </Text>
             )}
-            icon={({ color, size }) => (
+            icon={({ size }) => (
               <Icon name="logout" color={colors.notification} size={size} />
             )}
             onPress={() => {
@@ -132,22 +132,28 @@ export function DrawerContent(props) {
           />
         </Drawer.Section>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   drawerContent: { flex: 1 },
   userInfoSection: {
-    paddingLeft: 20,
+    paddingRight: 20,
     paddingVertical: 20,
+    alignItems: 'flex-end',
   },
-  title: { fontSize: 18, marginTop: 10, fontWeight: 'bold' },
-  caption: { fontSize: 14, lineHeight: 14 },
-  drawerSection: { marginTop: 15 },
+  title: {
+    fontSize: 18,
+    marginTop: 10,
+    fontWeight: 'bold',
+    textAlign: 'right',
+  },
+  drawerSection: { marginTop: 15, alignItems: 'flex-end' },
   bottomDrawerSection: {
     marginBottom: 15,
     borderTopColor: '#333',
     borderTopWidth: 1,
+    alignItems: 'flex-end',
   },
 });

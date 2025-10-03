@@ -810,20 +810,23 @@ app.delete(
   [authMiddleware, adminMiddleware],
   async (req, res) => {
     try {
-      const barber = await Barber.findByIdAndDelete(req.params.id);
+      const barber = await Barber.findById(req.params.id);
       if (!barber) {
         return res
           .status(404)
           .json({ success: false, message: 'Barber not found.' });
       }
-      // Optional: Find the linked user and demote them back to 'client'
+
       if (barber.userAccount) {
         await User.findByIdAndUpdate(barber.userAccount, { role: 'client' });
       }
+
+      await Barber.findByIdAndDelete(req.params.id);
       res
         .status(200)
         .json({ success: true, message: 'Barber deleted successfully.' });
     } catch (error) {
+      console.error('Error deleting barber:', error);
       res.status(500).json({ success: false, message: 'Server error.' });
     }
   }
@@ -888,19 +891,11 @@ app.delete(
           .json({ success: false, message: 'Date is required.' });
       }
 
-      const dateObj = new Date(date);
-      const startOfDay = new Date(
-        Date.UTC(
-          dateObj.getUTCFullYear(),
-          dateObj.getUTCMonth(),
-          dateObj.getUTCDate()
-        )
-      );
-      const endOfDay = new Date(startOfDay);
-      endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
+      const startOfDay = new Date(`${date}T00:00:00.000Z`);
+      const endOfDay = new Date(`${date}T23:59:59.999Z`);
 
       const result = await Closure.deleteOne({
-        date: { $gte: startOfDay, $lt: endOfDay },
+        date: { $gte: startOfDay, $lte: endOfDay },
       });
 
       if (result.deletedCount === 0) {

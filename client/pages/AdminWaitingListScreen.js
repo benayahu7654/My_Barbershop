@@ -1,21 +1,7 @@
-// pages/AdminWaitingListScreen.js
-
 import React, { useState, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  FlatList,
-  ActivityIndicator,
-  SafeAreaView,
-} from 'react-native';
-import {
-  Text,
-  useTheme,
-  Card,
-  Title,
-  Paragraph,
-  List,
-} from 'react-native-paper';
+import { View, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, useTheme, Card, Title, List } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { he } from 'date-fns/locale';
@@ -44,7 +30,6 @@ const AdminWaitingListScreen = () => {
           );
           const data = await response.json();
           if (data.success) {
-            // Group lists by date
             const grouped = data.data.reduce((acc, list) => {
               const dateStr = format(new Date(list.date), 'yyyy-MM-dd');
               if (!acc[dateStr]) {
@@ -63,6 +48,7 @@ const AdminWaitingListScreen = () => {
           setIsLoading(false);
         }
       };
+
       if (token) {
         fetchLists();
       }
@@ -77,26 +63,25 @@ const AdminWaitingListScreen = () => {
       {lists.map((list) => (
         <Card key={list._id} style={styles.card}>
           <Card.Content>
-            {list.type === 'day' ? (
-              <Title style={styles.cardTitle}>
-                המתנה ליום שלם - {list.barber?.name}
-              </Title>
-            ) : (
-              <Title style={styles.cardTitle}>
-                המתנה לשירות: {list.service?.name}
-              </Title>
-            )}
-            <Paragraph style={styles.userCount}>
+            <Title style={styles.cardTitle}>
+              {list.type === 'day'
+                ? `המתנה ליום שלם - ${list.barber?.name}`
+                : `המתנה לשירות: ${list.service?.name}`}
+            </Title>
+            <Text style={styles.userCount}>
               סה"כ ממתינים: {list.users.length}
-            </Paragraph>
+            </Text>
             {list.users.map((user) => (
               <List.Item
                 key={user._id}
                 title={`${user.firstName} ${user.lastName}`}
                 description={user.phoneNumber}
                 left={() => <List.Icon icon="account" />}
-                titleStyle={{ textAlign: 'right' }}
-                descriptionStyle={{ textAlign: 'right' }}
+                titleStyle={{ textAlign: 'right', fontFamily: 'Rubik-Medium' }}
+                descriptionStyle={{
+                  textAlign: 'right',
+                  color: colors.placeholder,
+                }}
               />
             ))}
           </Card.Content>
@@ -107,16 +92,14 @@ const AdminWaitingListScreen = () => {
 
   if (isLoading) {
     return (
-      <ActivityIndicator
-        style={styles.loader}
-        size="large"
-        color={colors.primary}
-      />
+      <View style={styles.loader}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <Title style={styles.mainTitle}>כל רשימות ההמתנה</Title>
       {waitingLists.length > 0 ? (
         <FlatList
@@ -137,24 +120,34 @@ const AdminWaitingListScreen = () => {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    loader: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    },
     mainTitle: {
       textAlign: 'right',
       paddingHorizontal: 20,
       paddingTop: 10,
       fontSize: 26,
+      fontFamily: 'Rubik-Bold',
     },
     listContainer: { padding: 10 },
     dateGroup: { marginBottom: 20 },
     dateTitle: {
       fontSize: 20,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
       textAlign: 'right',
       marginBottom: 10,
       paddingRight: 10,
     },
-    card: { backgroundColor: colors.surface, marginBottom: 10 },
-    cardTitle: { fontSize: 18, textAlign: 'right' },
+    card: {
+      backgroundColor: colors.surface,
+      marginBottom: 10,
+      borderRadius: 12,
+    },
+    cardTitle: { fontSize: 18, textAlign: 'right', fontFamily: 'Rubik-Medium' },
     userCount: {
       textAlign: 'right',
       color: colors.placeholder,

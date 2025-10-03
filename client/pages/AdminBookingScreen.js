@@ -1,19 +1,12 @@
-// pages/AdminBookingScreen.js
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  ActivityIndicator,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Button,
   TextInput,
   Text,
   Card,
   Title,
-  Paragraph,
   Avatar,
   useTheme,
 } from 'react-native-paper';
@@ -23,37 +16,68 @@ import { addMinutes, format, addDays, getYear, getMonth } from 'date-fns';
 import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
 
-const StepHeader = ({ title, currentStep, stepNumber, colors }) => (
-  <View style={createStyles(colors).stepContainer}>
+const StepHeader = ({ title }) => {
+  const { colors } = useTheme();
+  return (
     <Title
-      style={[
-        createStyles(colors).stepTitle,
-        currentStep >= stepNumber && createStyles(colors).stepTitleCompleted,
-      ]}
+      style={{
+        textAlign: 'right',
+        fontFamily: 'Rubik-Bold',
+        fontSize: 22,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.surface,
+        paddingBottom: 10,
+        marginBottom: 15,
+        color: colors.text,
+      }}
     >
       {title}
     </Title>
-  </View>
+  );
+};
+
+const SelectedItemCard = ({ title, onReset, colors }) => (
+  <Card
+    style={{
+      backgroundColor: colors.surface,
+      marginVertical: 8,
+      borderRadius: 12,
+    }}
+    onPress={onReset}
+  >
+    <Card.Title
+      title={title}
+      titleStyle={{
+        color: colors.text,
+        textAlign: 'right',
+        fontFamily: 'Rubik-Medium',
+      }}
+      right={(props) => <Button {...props}>שנה</Button>}
+      rightStyle={{ marginRight: 10 }}
+    />
+  </Card>
 );
 
 const AdminBookingScreen = ({ navigation }) => {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { token } = useAuth();
 
-  const [step, setStep] = useState(1);
+  // States for data
   const [users, setUsers] = useState([]);
   const [barbers, setBarbers] = useState([]);
   const [barberServices, setBarberServices] = useState([]);
   const [availableSlots, setAvailableSlots] = useState([]);
   const [monthlyAvailability, setMonthlyAvailability] = useState({});
 
+  // States for selection
   const [selectedClient, setSelectedClient] = useState(null);
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
 
+  // States for UI
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -85,7 +109,9 @@ const AdminBookingScreen = ({ navigation }) => {
         setIsLoading(false);
       }
     };
-    loadInitialData();
+    if (token) {
+      loadInitialData();
+    }
   }, [token]);
 
   useEffect(() => {
@@ -156,9 +182,13 @@ const AdminBookingScreen = ({ navigation }) => {
     return users
       .filter(
         (u) =>
-          u.firstName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          u.lastName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          u.phoneNumber?.includes(searchQuery)
+          (u.firstName?.toLowerCase() || '').includes(
+            searchQuery.toLowerCase()
+          ) ||
+          (u.lastName?.toLowerCase() || '').includes(
+            searchQuery.toLowerCase()
+          ) ||
+          (u.phoneNumber || '').includes(searchQuery)
       )
       .slice(0, 10);
   }, [users, searchQuery]);
@@ -210,46 +240,24 @@ const AdminBookingScreen = ({ navigation }) => {
     }
   };
 
-  const renderSelectionCard = (title, onReset) => (
-    <Card style={styles.card} onPress={onReset}>
-      <Card.Title
-        title={title}
-        titleStyle={{ color: colors.text, textAlign: 'right' }}
-        right={(props) => <Button {...props}>שנה</Button>}
-        rightStyle={{ marginRight: 10 }}
-      />
-    </Card>
-  );
-
-  const resetToStep = (stepNum) => {
-    setStep(stepNum);
-    if (stepNum <= 1) setSelectedClient(null);
-    if (stepNum <= 2) setSelectedBarber(null);
-    if (stepNum <= 3) setSelectedService(null);
-    if (stepNum <= 4) setSelectedDate(null);
-    if (stepNum <= 5) setSelectedSlot(null);
-  };
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
       <ScrollView style={styles.container}>
+        <Title style={styles.pageTitle}>קביעת תור ללקוח</Title>
+
         {isLoading && (
           <ActivityIndicator
-            style={{ marginVertical: 20 }}
+            animating={true}
             color={colors.primary}
+            style={{ marginVertical: 20 }}
           />
         )}
 
-        <StepHeader
-          title="שלב 1: בחירת לקוח"
-          currentStep={step}
-          stepNumber={1}
-          colors={colors}
-        />
-        {step === 1 && !isLoading && (
+        {!selectedClient ? (
           <>
+            <StepHeader title="שלב 1: בחירת לקוח" />
             <TextInput
-              label="חפש לקוח לפי שם או טלפון..."
+              label="חיפוש לקוח בשם או טלפון..."
               value={searchQuery}
               onChangeText={setSearchQuery}
               style={styles.searchInput}
@@ -257,219 +265,195 @@ const AdminBookingScreen = ({ navigation }) => {
             {filteredUsers.map((user) => (
               <Card
                 key={user._id}
-                style={styles.card}
-                onPress={() => {
-                  setSelectedClient(user);
-                  setStep(2);
-                }}
+                style={styles.itemCard}
+                onPress={() => setSelectedClient(user)}
               >
-                <Card.Content>
-                  <Title style={{ color: colors.text, textAlign: 'right' }}>
-                    {user.firstName} {user.lastName}
-                  </Title>
-                  <Paragraph
-                    style={{ color: colors.placeholder, textAlign: 'right' }}
-                  >
-                    {user.phoneNumber}
-                  </Paragraph>
-                </Card.Content>
+                <Card.Title
+                  title={`${user.firstName} ${user.lastName}`}
+                  subtitle={user.phoneNumber}
+                  titleStyle={styles.itemTitle}
+                  subtitleStyle={styles.itemSubtitle}
+                />
+              </Card>
+            ))}
+          </>
+        ) : (
+          <SelectedItemCard
+            title={`${selectedClient.firstName} ${selectedClient.lastName}`}
+            onReset={() => setSelectedClient(null)}
+            colors={colors}
+          />
+        )}
+
+        {selectedClient && !selectedBarber && (
+          <>
+            <StepHeader title="שלב 2: בחירת ספר" />
+            {barbers.map((barber) => (
+              <Card
+                key={barber._id}
+                style={styles.itemCard}
+                onPress={() => setSelectedBarber(barber)}
+              >
+                <Card.Title
+                  title={barber.name}
+                  titleStyle={styles.itemTitle}
+                  left={(props) => (
+                    <Avatar.Image
+                      {...props}
+                      size={40}
+                      source={{
+                        uri:
+                          barber.profileImageUrl ||
+                          `https://ui-avatars.com/api/?name=${barber.name}`,
+                      }}
+                    />
+                  )}
+                />
               </Card>
             ))}
           </>
         )}
-        {step > 1 &&
-          selectedClient &&
-          renderSelectionCard(
-            `${selectedClient.firstName} ${selectedClient.lastName}`,
-            () => resetToStep(1)
-          )}
-
-        {step >= 2 && (
-          <StepHeader
-            title="שלב 2: בחירת ספר"
-            currentStep={step}
-            stepNumber={2}
+        {selectedBarber && (
+          <SelectedItemCard
+            title={selectedBarber.name}
+            onReset={() => setSelectedBarber(null)}
             colors={colors}
           />
         )}
-        {step === 2 &&
-          !isLoading &&
-          barbers.map((barber) => (
-            <Card
-              key={barber._id}
-              style={styles.card}
-              onPress={() => {
-                setSelectedBarber(barber);
-                setStep(3);
-              }}
-            >
-              <Card.Title
-                title={barber.name}
-                titleStyle={{ color: colors.text, textAlign: 'right' }}
-                left={(props) => (
-                  <Avatar.Image
-                    {...props}
-                    source={{
-                      uri:
-                        barber.profileImageUrl ||
-                        'https://via.placeholder.com/100',
-                    }}
-                  />
-                )}
-              />
-            </Card>
-          ))}
-        {step > 2 &&
-          selectedBarber &&
-          renderSelectionCard(selectedBarber.name, () => resetToStep(2))}
 
-        {step >= 3 && (
-          <StepHeader
-            title="שלב 3: בחירת שירות"
-            currentStep={step}
-            stepNumber={3}
+        {selectedBarber && !selectedService && (
+          <>
+            <StepHeader title="שלב 3: בחירת שירות" />
+            {barberServices.map((service) => (
+              <Card
+                key={service._id}
+                style={styles.itemCard}
+                onPress={() => setSelectedService(service)}
+              >
+                <Card.Title
+                  title={service.name}
+                  subtitle={`${service.price}₪ • ${service.durationInMinutes} דקות`}
+                  titleStyle={styles.itemTitle}
+                  subtitleStyle={styles.itemSubtitle}
+                />
+              </Card>
+            ))}
+          </>
+        )}
+        {selectedService && (
+          <SelectedItemCard
+            title={selectedService.name}
+            onReset={() => setSelectedService(null)}
             colors={colors}
           />
         )}
-        {step === 3 &&
-          !isLoading &&
-          barberServices.map((service) => (
-            <Card
-              key={service._id}
-              style={styles.card}
-              onPress={() => {
-                setSelectedService(service);
-                setStep(4);
-              }}
-            >
-              <Card.Title
-                title={service.name}
-                subtitle={`${service.price}₪`}
-                titleStyle={{ color: colors.text, textAlign: 'right' }}
-                subtitleStyle={{
-                  color: colors.placeholder,
-                  textAlign: 'right',
-                }}
-              />
-            </Card>
-          ))}
-        {step > 3 &&
-          selectedService &&
-          renderSelectionCard(selectedService.name, () => resetToStep(3))}
 
-        {step >= 4 && (
-          <StepHeader
-            title="שלב 4: בחירת יום"
-            currentStep={step}
-            stepNumber={4}
+        {selectedService && !selectedDate && (
+          <>
+            <StepHeader title="שלב 4: בחירת יום" />
+            <View style={styles.gridContainer}>
+              {upcomingDays.map((day) => {
+                const dateString = format(day, 'yyyy-MM-dd');
+                const isAvailable =
+                  monthlyAvailability[dateString]?.hasSlots ?? false;
+                return (
+                  <Button
+                    key={dateString}
+                    mode="contained-tonal"
+                    style={styles.gridButton}
+                    onPress={() => isAvailable && setSelectedDate(day)}
+                    disabled={!isAvailable}
+                    labelStyle={
+                      !isAvailable
+                        ? {
+                            color: colors.placeholder,
+                            textDecorationLine: 'line-through',
+                          }
+                        : {}
+                    }
+                  >
+                    {format(day, 'EEE, dd/MM', { locale: he })}
+                  </Button>
+                );
+              })}
+            </View>
+          </>
+        )}
+        {selectedDate && (
+          <SelectedItemCard
+            title={format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he })}
+            onReset={() => setSelectedDate(null)}
             colors={colors}
           />
         )}
-        {step === 4 && !isLoading && (
-          <View style={styles.gridContainer}>
-            {upcomingDays.map((day) => {
-              const dateString = format(day, 'yyyy-MM-dd');
-              const isAvailable =
-                monthlyAvailability[dateString]?.hasSlots ?? false;
-              return (
-                <Button
-                  key={day.toString()}
-                  mode={isAvailable ? 'contained-tonal' : 'outlined'}
-                  style={styles.gridButton}
-                  onPress={() => {
-                    setSelectedDate(day);
-                    setStep(5);
-                  }}
-                  disabled={!isAvailable}
-                  labelStyle={!isAvailable ? { color: '#555' } : {}}
-                >
-                  {format(day, 'EEEE dd/MM', { locale: he })}
-                </Button>
-              );
-            })}
-          </View>
-        )}
-        {step > 4 &&
-          selectedDate &&
-          renderSelectionCard(
-            format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he }),
-            () => resetToStep(4)
-          )}
 
-        {step >= 5 && (
-          <StepHeader
-            title="שלב 5: בחירת שעה"
-            currentStep={step}
-            stepNumber={5}
-            colors={colors}
-          />
-        )}
-        {step === 5 && !isLoading && (
-          <View style={styles.gridContainer}>
+        {selectedDate && !selectedSlot && (
+          <>
+            <StepHeader title="שלב 5: בחירת שעה" />
             {availableSlots.length > 0 ? (
-              availableSlots.map((slot) => (
-                <Button
-                  key={slot}
-                  mode="contained"
-                  style={styles.gridButton}
-                  onPress={() => {
-                    setSelectedSlot(slot);
-                    setStep(6);
-                  }}
-                >
-                  {slot}
-                </Button>
-              ))
+              <View style={styles.gridContainer}>
+                {availableSlots.map((slot) => (
+                  <Button
+                    key={slot}
+                    mode="contained"
+                    style={styles.gridButton}
+                    onPress={() => setSelectedSlot(slot)}
+                  >
+                    {slot}
+                  </Button>
+                ))}
+              </View>
             ) : (
               <Text style={styles.noSlotsText}>אין תורים פנויים ביום זה</Text>
             )}
-          </View>
-        )}
-        {step > 5 &&
-          selectedSlot &&
-          renderSelectionCard(`שעה: ${selectedSlot}`, () => resetToStep(5))}
-
-        {step === 6 && (
-          <>
-            <StepHeader
-              title="שלב 6: אישור פרטים"
-              currentStep={step}
-              stepNumber={6}
-              colors={colors}
-            />
-            <Card style={styles.summaryCard}>
-              <Card.Content>
-                <Paragraph style={styles.summaryText}>
-                  לקוח: {selectedClient.firstName} {selectedClient.lastName}
-                </Paragraph>
-                <Paragraph style={styles.summaryText}>
-                  ספר: {selectedBarber.name}
-                </Paragraph>
-                <Paragraph style={styles.summaryText}>
-                  שירות: {selectedService.name}
-                </Paragraph>
-                <Paragraph style={styles.summaryText}>
-                  תאריך:{' '}
-                  {format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he })}
-                </Paragraph>
-                <Paragraph style={styles.summaryText}>
-                  שעה: {selectedSlot}
-                </Paragraph>
-              </Card.Content>
-              <Card.Actions>
-                <Button
-                  mode="contained"
-                  loading={isSubmitting}
-                  disabled={isSubmitting}
-                  onPress={handleConfirmBooking}
-                  style={{ flex: 1, paddingVertical: 5 }}
-                >
-                  אישור וקביעת תור
-                </Button>
-              </Card.Actions>
-            </Card>
           </>
         )}
+        {selectedSlot && (
+          <SelectedItemCard
+            title={`שעה: ${selectedSlot}`}
+            onReset={() => setSelectedSlot(null)}
+            colors={colors}
+          />
+        )}
+
+        {selectedClient &&
+          selectedBarber &&
+          selectedService &&
+          selectedDate &&
+          selectedSlot && (
+            <>
+              <StepHeader title="שלב 6: אישור פרטים" />
+              <Card style={styles.summaryCard}>
+                <Card.Content>
+                  <Text style={styles.summaryText}>
+                    לקוח: {selectedClient.firstName} {selectedClient.lastName}
+                  </Text>
+                  <Text style={styles.summaryText}>
+                    ספר: {selectedBarber.name}
+                  </Text>
+                  <Text style={styles.summaryText}>
+                    שירות: {selectedService.name}
+                  </Text>
+                  <Text style={styles.summaryText}>
+                    תאריך:{' '}
+                    {format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he })}
+                  </Text>
+                  <Text style={styles.summaryText}>שעה: {selectedSlot}</Text>
+                </Card.Content>
+                <Card.Actions>
+                  <Button
+                    mode="contained"
+                    loading={isSubmitting}
+                    disabled={isSubmitting}
+                    onPress={handleConfirmBooking}
+                    style={{ flex: 1, paddingVertical: 5 }}
+                  >
+                    אישור וקביעת תור
+                  </Button>
+                </Card.Actions>
+              </Card>
+            </>
+          )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -479,26 +463,40 @@ const createStyles = (colors) =>
   StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: colors.background },
     container: { flex: 1, paddingHorizontal: 15 },
-    stepContainer: {
-      borderBottomWidth: 1,
-      borderBottomColor: '#333',
-      paddingBottom: 10,
-      marginVertical: 15,
+    pageTitle: {
+      fontSize: 28,
+      fontFamily: 'Rubik-Bold',
+      textAlign: 'center',
+      marginVertical: 20,
+      color: colors.text,
     },
-    stepTitle: { color: colors.placeholder, textAlign: 'right' },
-    stepTitleCompleted: { color: colors.text, fontWeight: 'bold' },
     searchInput: {
       backgroundColor: colors.surface,
       marginBottom: 10,
       textAlign: 'right',
+      borderRadius: 12,
     },
-    card: { backgroundColor: colors.surface, marginVertical: 8 },
+    itemCard: {
+      backgroundColor: colors.surface,
+      marginVertical: 5,
+      borderRadius: 12,
+    },
+    itemTitle: {
+      textAlign: 'right',
+      color: colors.text,
+    },
+    itemSubtitle: {
+      textAlign: 'right',
+      color: colors.placeholder,
+    },
     gridContainer: {
-      flexDirection: 'row',
+      flexDirection: 'row-reverse',
       flexWrap: 'wrap',
-      justifyContent: 'space-around',
+      justifyContent: 'flex-start',
     },
-    gridButton: { width: '48%', marginVertical: 5 },
+    gridButton: {
+      margin: 4,
+    },
     noSlotsText: {
       color: colors.notification,
       textAlign: 'center',
@@ -506,12 +504,17 @@ const createStyles = (colors) =>
       marginVertical: 20,
       fontSize: 16,
     },
-    summaryCard: { backgroundColor: colors.surface, marginVertical: 10 },
+    summaryCard: {
+      backgroundColor: colors.surface,
+      marginVertical: 10,
+      borderRadius: 12,
+    },
     summaryText: {
       fontSize: 16,
       lineHeight: 26,
       textAlign: 'right',
       color: colors.text,
+      fontFamily: 'Rubik-Regular',
     },
   });
 

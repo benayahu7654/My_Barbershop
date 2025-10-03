@@ -1,7 +1,5 @@
-// pages/AddUserScreen.js
-
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TextInput, Button, useTheme, Text } from 'react-native-paper';
 import Toast from 'react-native-toast-message';
@@ -24,6 +22,14 @@ const AddUserScreen = ({ navigation }) => {
         type: 'error',
         text1: 'שגיאה',
         text2: 'יש למלא את כל השדות.',
+      });
+      return;
+    }
+    if (!/^(05)\d{8}$/.test(phoneNumber)) {
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'מספר טלפון לא תקין.',
       });
       return;
     }
@@ -66,7 +72,7 @@ const AddUserScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         <Text style={styles.title}>יצירת לקוח חדש</Text>
         <TextInput
@@ -75,6 +81,7 @@ const AddUserScreen = ({ navigation }) => {
           onChangeText={setFirstName}
           style={styles.input}
           mode="outlined"
+          autoCapitalize="words"
         />
         <TextInput
           label="שם משפחה"
@@ -82,6 +89,7 @@ const AddUserScreen = ({ navigation }) => {
           onChangeText={setLastName}
           style={styles.input}
           mode="outlined"
+          autoCapitalize="words"
         />
         <TextInput
           label="מספר טלפון"
@@ -117,8 +125,8 @@ const createStyles = (colors) =>
       padding: 20,
     },
     title: {
-      fontSize: 24,
-      fontWeight: 'bold',
+      fontSize: 26,
+      fontFamily: 'Rubik-Bold',
       color: colors.text,
       textAlign: 'center',
       marginBottom: 30,
@@ -130,10 +138,11 @@ const createStyles = (colors) =>
     button: {
       marginTop: 20,
       paddingVertical: 8,
+      borderRadius: 10,
     },
     buttonLabel: {
       fontSize: 16,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
     },
   });
 

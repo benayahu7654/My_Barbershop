@@ -81,7 +81,7 @@ const LoginScreen = ({ navigation }) => {
 
       if (response.ok && data.success) {
         await login(data.user, data.token);
-        navigation.replace('Home');
+        navigation.replace('LoggedInDrawer');
       } else {
         setFeedback({
           message: data.message || 'קוד האימות שגוי.',

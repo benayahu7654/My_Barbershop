@@ -1,8 +1,7 @@
-// pages/BarberMessagesScreen.js
-
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, SafeAreaView } from 'react-native';
-import { Text, useTheme, TextInput, Button, Title } from 'react-native-paper';
+import { StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme, TextInput, Button, Title } from 'react-native-paper';
 import Toast from 'react-native-toast-message';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
@@ -52,7 +51,7 @@ const BarberMessagesScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
         <Title style={styles.title}>שלח הודעה למנהל</Title>
         <TextInput
@@ -81,12 +80,10 @@ const BarberMessagesScreen = ({ navigation }) => {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: {
-      padding: 20,
-    },
+    content: { padding: 20 },
     title: {
       fontSize: 24,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
       textAlign: 'right',
       marginBottom: 20,
     },
@@ -94,9 +91,11 @@ const createStyles = (colors) =>
       marginBottom: 20,
       textAlign: 'right',
       height: 200,
+      textAlignVertical: 'top',
     },
     button: {
       paddingVertical: 8,
+      borderRadius: 10,
     },
   });
 

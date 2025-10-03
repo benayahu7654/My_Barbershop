@@ -1,6 +1,6 @@
-// pages/AdminScreen.js
 import React from 'react';
-import { SafeAreaView, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, Card, Title, List } from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
 
@@ -10,7 +10,7 @@ const AdminScreen = ({ navigation }) => {
   const { user } = useAuth();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         <Title style={styles.title}>פאנל ניהול</Title>
 
@@ -104,7 +104,7 @@ const createStyles = (colors) =>
     scrollContainer: { padding: 10 },
     title: {
       fontSize: 28,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
       textAlign: 'center',
       marginVertical: 20,
       color: colors.text,
@@ -113,16 +113,18 @@ const createStyles = (colors) =>
       marginVertical: 8,
       marginHorizontal: 5,
       backgroundColor: colors.surface,
+      borderRadius: 12,
     },
     cardTitle: {
       textAlign: 'right',
       marginBottom: 10,
       paddingRight: 10,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
       fontSize: 20,
     },
     listItemTitle: {
       textAlign: 'right',
+      fontFamily: 'Rubik-Regular',
     },
   });
 

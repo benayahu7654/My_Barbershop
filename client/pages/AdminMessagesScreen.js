@@ -1,13 +1,6 @@
-// pages/AdminMessagesScreen.js
-
 import React, { useState, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  FlatList,
-  ActivityIndicator,
-  SafeAreaView,
-} from 'react-native';
+import { View, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, useTheme, List, Title } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { format } from 'date-fns';
@@ -43,6 +36,7 @@ const AdminMessagesScreen = () => {
           setIsLoading(false);
         }
       };
+
       if (token) {
         fetchMessages();
       }
@@ -62,29 +56,27 @@ const AdminMessagesScreen = () => {
       titleStyle={{
         color: colors.text,
         textAlign: 'right',
-        fontWeight: 'bold',
+        fontFamily: 'Rubik-Bold',
       }}
       descriptionStyle={{
         color: colors.placeholder,
         textAlign: 'right',
         marginTop: 4,
       }}
-      descriptionNumberOfLines={10} // Allow longer messages
+      descriptionNumberOfLines={10}
     />
   );
 
   if (isLoading) {
     return (
-      <ActivityIndicator
-        style={styles.loader}
-        size="large"
-        color={colors.primary}
-      />
+      <View style={styles.loader}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <Title style={styles.title}>תיבת הודעות</Title>
       {messages.length > 0 ? (
         <FlatList
@@ -104,18 +96,24 @@ const AdminMessagesScreen = () => {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    loader: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    },
     title: {
       textAlign: 'right',
       paddingHorizontal: 20,
       paddingTop: 10,
       fontSize: 26,
+      fontFamily: 'Rubik-Bold',
     },
     listItem: {
       backgroundColor: colors.surface,
       marginHorizontal: 15,
       marginBottom: 8,
-      borderRadius: 8,
+      borderRadius: 12,
       paddingVertical: 10,
     },
     dateText: {
@@ -125,15 +123,8 @@ const createStyles = (colors) =>
       marginTop: 8,
       marginRight: 10,
     },
-    emptyContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    emptyText: {
-      color: colors.placeholder,
-      fontSize: 18,
-    },
+    emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    emptyText: { color: colors.placeholder, fontSize: 18 },
   });
 
 export default AdminMessagesScreen;

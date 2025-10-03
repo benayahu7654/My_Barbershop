@@ -1,49 +1,94 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Pressable,
   ActivityIndicator,
   Image,
-  Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
-import { format, addDays, getMonth, getYear } from 'date-fns';
+import { format, addDays, getYear, getMonth, addMinutes } from 'date-fns';
 import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
-import { Button, Paragraph } from 'react-native-paper';
+import {
+  Button,
+  Text,
+  useTheme,
+  Title,
+  Portal,
+  Modal,
+} from 'react-native-paper';
 
-const StepHeader = ({ title }) => (
-  <View style={styles.stepContainer}>
-    <Text style={styles.stepTitle}>{title}</Text>
-  </View>
-);
+// Reusable component for each step in the booking process
+const StepCard = ({ title, children, isVisible, isLoading }) => {
+  if (!isVisible) return null;
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        backgroundColor: colors.surface,
+        borderRadius: 20,
+        padding: 20,
+        marginVertical: 8,
+      }}
+    >
+      <Title
+        style={{
+          textAlign: 'right',
+          fontFamily: 'Rubik-Bold',
+          marginBottom: 15,
+          color: colors.text,
+          fontSize: 22,
+        }}
+      >
+        {title}
+      </Title>
+      {isLoading ? (
+        <ActivityIndicator
+          color={colors.primary}
+          style={{ marginVertical: 20 }}
+        />
+      ) : (
+        children
+      )}
+    </View>
+  );
+};
 
 const BookingScreen = ({ navigation }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { token } = useAuth();
 
-  const [step, setStep] = useState(1);
+  // State for data
   const [barbers, setBarbers] = useState([]);
   const [barberServices, setBarberServices] = useState([]);
   const [monthlyAvailability, setMonthlyAvailability] = useState({});
   const [availableSlots, setAvailableSlots] = useState([]);
 
+  // State for user selections
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
+  const [selectedSlot, setSelectedSlot] = useState(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  // State for UI
+  const [isLoading, setIsLoading] = useState({
+    barbers: true,
+    services: false,
+    days: false,
+    slots: false,
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
-
   const [isConfirmModalVisible, setIsConfirmModalVisible] = useState(false);
-  const [tempSlot, setTempSlot] = useState(null);
 
+  // --- Data Fetching Effects ---
   useEffect(() => {
     const fetchBarbers = async () => {
+      setIsLoading((prev) => ({ ...prev, barbers: true }));
       try {
         const response = await fetch(`${serverBaseUrl}/api/barbers`);
         const data = await response.json();
@@ -52,107 +97,98 @@ const BookingScreen = ({ navigation }) => {
       } catch (e) {
         Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
       } finally {
-        setIsLoading(false);
+        setIsLoading((prev) => ({ ...prev, barbers: false }));
       }
     };
     fetchBarbers();
   }, []);
 
   useEffect(() => {
-    if (selectedBarber) {
-      const fetchServicesForBarber = async () => {
-        setIsLoading(true);
-        setBarberServices([]);
-        try {
-          const response = await fetch(
-            `${serverBaseUrl}/api/barbers/${selectedBarber._id}/services`
-          );
-          const data = await response.json();
-          if (data.success) setBarberServices(data.data);
-          else throw new Error('לא ניתן היה לטעון את שירותי הספר.');
-        } catch (e) {
-          Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
-        } finally {
-          setIsLoading(false);
-        }
-      };
-      fetchServicesForBarber();
-    }
+    if (!selectedBarber) return;
+    const fetchServices = async () => {
+      setIsLoading((prev) => ({ ...prev, services: true }));
+      setBarberServices([]);
+      try {
+        const response = await fetch(
+          `${serverBaseUrl}/api/barbers/${selectedBarber._id}/services`
+        );
+        const data = await response.json();
+        if (data.success) setBarberServices(data.data);
+      } catch (e) {
+        Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
+      } finally {
+        setIsLoading((prev) => ({ ...prev, services: false }));
+      }
+    };
+    fetchServices();
   }, [selectedBarber]);
 
   useEffect(() => {
-    if (selectedService && selectedBarber) {
-      const fetchAvailabilityForDays = async () => {
-        setIsLoading(true);
-        const today = new Date();
-        const year = getYear(today);
-        const month = getMonth(today) + 1;
-        try {
-          const res = await fetch(
-            `${serverBaseUrl}/api/availability/monthly?year=${year}&month=${month}&serviceId=${selectedService._id}&barberId=${selectedBarber._id}`
-          );
-          const data = await res.json();
-          if (data.success) {
-            setMonthlyAvailability(data.data.availability);
-          } else {
-            throw new Error('לא ניתן היה לטעון את זמינות הימים.');
-          }
-        } catch (e) {
-          Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
-        } finally {
-          setIsLoading(false);
-        }
-      };
-      fetchAvailabilityForDays();
-    }
-  }, [selectedService]);
+    if (!selectedBarber || !selectedService) return;
+    const fetchAvailability = async () => {
+      setIsLoading((prev) => ({ ...prev, days: true }));
+      const today = new Date();
+      try {
+        const res = await fetch(
+          `${serverBaseUrl}/api/availability/monthly?year=${getYear(
+            today
+          )}&month=${getMonth(today) + 1}&serviceId=${
+            selectedService._id
+          }&barberId=${selectedBarber._id}`
+        );
+        const data = await res.json();
+        if (data.success) setMonthlyAvailability(data.data.availability);
+      } catch (e) {
+        Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
+      } finally {
+        setIsLoading((prev) => ({ ...prev, days: false }));
+      }
+    };
+    fetchAvailability();
+  }, [selectedBarber, selectedService]);
 
   useEffect(() => {
-    if (selectedDate) {
-      const fetchSlots = async () => {
-        setIsLoading(true);
-        setAvailableSlots([]);
-        try {
-          const dateString = format(selectedDate, 'yyyy-MM-dd');
-          const response = await fetch(
-            `${serverBaseUrl}/api/availability?date=${dateString}&serviceId=${selectedService._id}&barberId=${selectedBarber._id}`
-          );
-          const data = await response.json();
-          if (data.success) {
-            setAvailableSlots(data.data);
-          } else {
-            throw new Error('לא ניתן היה לטעון את השעות הפנויות.');
-          }
-        } catch (e) {
-          Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
-        } finally {
-          setIsLoading(false);
-        }
-      };
-      fetchSlots();
-    }
-  }, [selectedDate]);
+    if (!selectedBarber || !selectedService || !selectedDate) return;
+    const fetchSlots = async () => {
+      setIsLoading((prev) => ({ ...prev, slots: true }));
+      setAvailableSlots([]);
+      try {
+        const dateString = format(selectedDate, 'yyyy-MM-dd');
+        const res = await fetch(
+          `${serverBaseUrl}/api/availability?date=${dateString}&serviceId=${selectedService._id}&barberId=${selectedBarber._id}`
+        );
+        const data = await res.json();
+        if (data.success) setAvailableSlots(data.data);
+      } catch (e) {
+        Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
+      } finally {
+        setIsLoading((prev) => ({ ...prev, slots: false }));
+      }
+    };
+    fetchSlots();
+  }, [selectedBarber, selectedService, selectedDate]);
 
-  const handleBarberSelect = (barber) => {
+  // --- Handlers ---
+  const handleSelectBarber = (barber) => {
     setSelectedBarber(barber);
     setSelectedService(null);
     setSelectedDate(null);
-    setStep(2);
+    setSelectedSlot(null);
   };
 
-  const handleServiceSelect = (service) => {
+  const handleSelectService = (service) => {
     setSelectedService(service);
     setSelectedDate(null);
-    setStep(3);
+    setSelectedSlot(null);
   };
 
-  const handleDateSelect = (day) => {
-    setSelectedDate(day.date);
-    setStep(4);
+  const handleSelectDate = (date) => {
+    setSelectedDate(date);
+    setSelectedSlot(null);
   };
 
-  const handleSlotSelect = (slot) => {
-    setTempSlot(slot);
+  const handleSelectSlot = (slot) => {
+    setSelectedSlot(slot);
     setIsConfirmModalVisible(true);
   };
 
@@ -163,7 +199,7 @@ const BookingScreen = ({ navigation }) => {
       const startTimeString = `${format(
         selectedDate,
         'yyyy-MM-dd'
-      )}T${tempSlot}:00`;
+      )}T${selectedSlot}:00`;
       const response = await fetch(`${serverBaseUrl}/api/appointments`, {
         method: 'POST',
         headers: {
@@ -177,9 +213,9 @@ const BookingScreen = ({ navigation }) => {
         }),
       });
       const data = await response.json();
-      if (response.status === 201) {
+      if (response.ok) {
         Toast.show({ type: 'success', text1: 'התור נקבע בהצלחה!' });
-        setTimeout(() => navigation.navigate('Home'), 2000);
+        navigation.navigate('MyAppointments');
       } else {
         throw new Error(data.message || 'השעה שבחרת נתפסה. נא לבחור שעה אחרת.');
       }
@@ -214,10 +250,8 @@ const BookingScreen = ({ navigation }) => {
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.message || 'ההצטרפות לרשימת ההמתנה נכשלה.');
-
       Toast.show({ type: 'success', text1: 'הצלחה!', text2: data.message });
-
-      navigation.navigate('Home');
+      navigation.goBack();
     } catch (e) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: e.message });
     } finally {
@@ -225,413 +259,327 @@ const BookingScreen = ({ navigation }) => {
     }
   };
 
-  const upcomingDays = useMemo(() => {
-    const today = new Date();
-    return Array.from({ length: 14 }, (_, i) => addDays(today, i));
-  }, []);
+  const upcomingDays = useMemo(
+    () => Array.from({ length: 14 }, (_, i) => addDays(new Date(), i)),
+    []
+  );
 
-  if (isLoading && step === 1) {
+  if (isLoading.barbers) {
     return (
       <View style={styles.centerContent}>
-        <ActivityIndicator size="large" color="#FFA500" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
       <ScrollView style={styles.container}>
-        {/* שלב 1: בחירת ספר */}
-        <StepHeader title="בחירת ספר" />
-        <View style={styles.selectionContainer}>
-          {(selectedBarber ? [selectedBarber] : barbers).map((barber) => (
-            <Pressable
-              key={barber._id}
-              style={[
-                styles.card,
-                selectedBarber?._id === barber._id && styles.cardSelected,
-              ]}
-              onPress={() => {
-                if (!selectedBarber) handleBarberSelect(barber);
-              }}
-            >
-              <Image
-                source={{
-                  uri:
-                    barber.profileImageUrl || 'https://via.placeholder.com/100',
-                }}
-                style={styles.profileImage}
-              />
-              <Text style={styles.cardTitle}>{barber.name}</Text>
-              {selectedBarber && (
-                <Pressable
-                  onPress={() => {
-                    setSelectedBarber(null);
-                    setStep(1);
+        <Title style={styles.pageTitle}>הזמנת תור</Title>
+
+        <StepCard
+          title="1. בחירת ספר"
+          isVisible={true}
+          isLoading={isLoading.barbers}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ flexDirection: 'row-reverse' }}
+          >
+            {barbers.map((barber) => (
+              <Pressable
+                key={barber._id}
+                style={[
+                  styles.choiceChip,
+                  selectedBarber?._id === barber._id &&
+                    styles.choiceChipSelected,
+                ]}
+                onPress={() => handleSelectBarber(barber)}
+              >
+                <Image
+                  source={{
+                    uri:
+                      barber.profileImageUrl ||
+                      'https://via.placeholder.com/100',
                   }}
+                  style={styles.avatar}
+                />
+                <Text
+                  style={[
+                    styles.chipText,
+                    selectedBarber?._id === barber._id &&
+                      styles.chipTextSelected,
+                  ]}
                 >
-                  <Text style={styles.changeText}>שנה</Text>
-                </Pressable>
-              )}
+                  {barber.name}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </StepCard>
+
+        <StepCard
+          title="2. בחירת שירות"
+          isVisible={!!selectedBarber}
+          isLoading={isLoading.services}
+        >
+          {barberServices.map((service) => (
+            <Pressable
+              key={service._id}
+              style={[
+                styles.serviceItem,
+                selectedService?._id === service._id &&
+                  styles.serviceItemSelected,
+              ]}
+              onPress={() => handleSelectService(service)}
+            >
+              <View>
+                <Text
+                  style={[
+                    styles.serviceName,
+                    selectedService?._id === service._id &&
+                      styles.chipTextSelected,
+                  ]}
+                >
+                  {service.name}
+                </Text>
+                <Text
+                  style={[
+                    styles.serviceDuration,
+                    selectedService?._id === service._id && {
+                      color: 'rgba(0,0,0,0.7)',
+                    },
+                  ]}
+                >
+                  {service.durationInMinutes} דקות
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.servicePrice,
+                  selectedService?._id === service._id &&
+                    styles.chipTextSelected,
+                ]}
+              >
+                {service.price}₪
+              </Text>
             </Pressable>
           ))}
-        </View>
+        </StepCard>
 
-        {/* שלב 2: בחירת שירות */}
-        {step >= 2 && (
-          <>
-            <StepHeader title="בחירת שירות" />
-            {isLoading ? (
-              <ActivityIndicator
-                color="#FFA500"
-                style={{ marginVertical: 20 }}
-              />
-            ) : selectedService ? (
-              <Pressable
-                style={styles.card}
-                onPress={() => {
-                  setSelectedService(null);
-                  setStep(2);
-                }}
-              >
-                <Text style={styles.cardTitle}>{selectedService.name}</Text>
-                <Text style={styles.cardSubText}>{selectedService.price}₪</Text>
-                <Pressable
-                  onPress={() => {
-                    setSelectedService(null);
-                    setStep(2);
-                  }}
+        <StepCard
+          title="3. בחירת יום"
+          isVisible={!!selectedService}
+          isLoading={isLoading.days}
+        >
+          <View style={styles.gridContainer}>
+            {upcomingDays.map((day) => {
+              const dateString = format(day, 'yyyy-MM-dd');
+              const isAvailable =
+                monthlyAvailability[dateString]?.hasSlots ?? false;
+              const isSelected =
+                selectedDate &&
+                format(selectedDate, 'yyyy-MM-dd') === dateString;
+              return (
+                <Button
+                  key={dateString}
+                  mode={isSelected ? 'contained' : 'contained-tonal'}
+                  style={styles.gridButton}
+                  onPress={() => isAvailable && handleSelectDate(day)}
+                  disabled={!isAvailable}
+                  labelStyle={
+                    !isAvailable
+                      ? {
+                          color: colors.placeholder,
+                          textDecorationLine: 'line-through',
+                        }
+                      : {}
+                  }
                 >
-                  <Text style={styles.changeText}>שנה</Text>
-                </Pressable>
-              </Pressable>
-            ) : (
-              barberServices.map((service) => (
-                <Pressable
-                  key={service._id}
-                  style={[
-                    styles.card,
-                    selectedService?._id === service._id && styles.cardSelected,
-                  ]}
-                  onPress={() => handleServiceSelect(service)}
-                >
-                  <Text style={styles.cardTitle}>{service.name}</Text>
-                  <Text style={styles.cardSubText}>{service.price}₪</Text>
-                </Pressable>
-              ))
-            )}
-          </>
-        )}
+                  {format(day, 'EEE, dd/MM', { locale: he })}
+                </Button>
+              );
+            })}
+          </View>
+        </StepCard>
 
-        {/* שלב 3: בחירת יום */}
-        {step >= 3 && (
-          <>
-            <StepHeader title="בחירת יום" />
-            {isLoading ? (
-              <ActivityIndicator
-                color="#FFA500"
-                style={{ marginVertical: 20 }}
-              />
-            ) : selectedDate ? (
-              <Pressable
-                style={styles.dayCard}
-                onPress={() => {
-                  setSelectedDate(null);
-                  setStep(3);
-                }}
-              >
-                <Text style={styles.dayText}>
-                  {format(selectedDate, 'EEEE', { locale: he })}
-                </Text>
-                <Text style={styles.dateText}>
-                  {format(selectedDate, 'dd/MM')}
-                </Text>
-                <Pressable
-                  onPress={() => {
-                    setSelectedDate(null);
-                    setStep(3);
-                  }}
+        <StepCard
+          title="4. בחירת שעה"
+          isVisible={!!selectedDate}
+          isLoading={isLoading.slots}
+        >
+          {availableSlots.length > 0 ? (
+            <View style={styles.gridContainer}>
+              {availableSlots.map((slot) => (
+                <Button
+                  key={slot}
+                  mode="contained"
+                  style={styles.gridButton}
+                  onPress={() => handleSelectSlot(slot)}
                 >
-                  <Text style={styles.changeText}>שנה</Text>
-                </Pressable>
-              </Pressable>
-            ) : (
-              <View style={styles.daysVerticalContainer}>
-                {upcomingDays.map((day) => {
-                  const dateString = format(day, 'yyyy-MM-dd');
-                  const isAvailable =
-                    monthlyAvailability[dateString]?.hasSlots ?? false;
-                  return (
-                    <Pressable
-                      key={dateString}
-                      style={[
-                        styles.dayCard,
-                        !isAvailable && styles.dayCardDisabled,
-                      ]}
-                      onPress={() =>
-                        isAvailable && handleDateSelect({ date: day })
-                      }
-                      disabled={!isAvailable}
-                    >
-                      <Text
-                        style={[
-                          styles.dayText,
-                          !isAvailable && styles.dayTextDisabled,
-                        ]}
-                      >
-                        {format(day, 'EEEE', { locale: he })}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.dateText,
-                          !isAvailable && styles.dayTextDisabled,
-                        ]}
-                      >
-                        {format(day, 'dd/MM')}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </>
-        )}
-
-        {/* שלב 4: בחירת שעה */}
-        {step >= 4 && (
-          <>
-            <StepHeader title="בחירת שעה" />
-            <View style={styles.slotsContainer}>
-              {isLoading ? (
-                <ActivityIndicator color="#FFA500" />
-              ) : availableSlots.length > 0 ? (
-                availableSlots.map((slot) => (
-                  <Pressable
-                    key={slot}
-                    style={styles.slotButton}
-                    onPress={() => handleSlotSelect(slot)}
-                  >
-                    <Text style={styles.slotText}>{slot}</Text>
-                  </Pressable>
-                ))
-              ) : (
-                <View style={styles.noSlotsContainer}>
-                  <Text style={styles.noSlotsText}>
-                    לא נותרו תורים פנויים ליום זה
-                  </Text>
-                  <Paragraph style={styles.waitlistInfo}>
-                    באפשרותך להצטרף לרשימת המתנה ולקבל עדכון אם יתפנה תור.
-                  </Paragraph>
-                  <Button
-                    mode="contained"
-                    onPress={() => handleJoinWaitingList('day')}
-                    style={styles.waitlistButton}
-                    disabled={isSubmitting}
-                    loading={isSubmitting}
-                  >
-                    הצטרף לרשימת המתנה ליום זה
-                  </Button>
-                  <Button
-                    mode="outlined"
-                    onPress={() => handleJoinWaitingList('service')}
-                    style={styles.waitlistButton}
-                    disabled={isSubmitting}
-                  >
-                    הצטרף לרשימת המתנה לשירות זה
-                  </Button>
-                </View>
-              )}
+                  {slot}
+                </Button>
+              ))}
             </View>
-          </>
-        )}
-      </ScrollView>
-
-      <Modal
-        visible={isConfirmModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsConfirmModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>אישור והזמנת התור</Text>
-            <Text style={styles.modalText}>שירות: {selectedService?.name}</Text>
-            <Text style={styles.modalText}>אצל: {selectedBarber?.name}</Text>
-            <Text style={styles.modalText}>
-              בתאריך:{' '}
-              {selectedDate &&
-                format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he })}
-            </Text>
-            <Text style={styles.modalText}>בשעה: {tempSlot}</Text>
-            <View style={styles.modalButtonContainer}>
-              <Pressable
-                style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => setIsConfirmModalVisible(false)}
-              >
-                <Text style={styles.modalButtonText}>ביטול</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.modalButton, styles.confirmButton]}
-                onPress={handleConfirmBooking}
+          ) : (
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.noSlotsText}>
+                לא נותרו תורים פנויים ביום זה
+              </Text>
+              <Button
+                mode="outlined"
+                onPress={() => handleJoinWaitingList('day')}
+                loading={isSubmitting}
                 disabled={isSubmitting}
               >
-                {isSubmitting && !isConfirmModalVisible ? ( // Logic might need adjustment depending on overall state management
-                  <ActivityIndicator color="white" />
-                ) : (
-                  <Text style={styles.modalButtonText}>אשר וקבע תור</Text>
-                )}
-              </Pressable>
+                הצטרף לרשימת המתנה
+              </Button>
             </View>
+          )}
+        </StepCard>
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
+
+      <Portal>
+        <Modal
+          visible={isConfirmModalVisible}
+          onDismiss={() => setIsConfirmModalVisible(false)}
+          contentContainerStyle={styles.modalContent}
+        >
+          <Title style={styles.modalTitle}>אישור והזמנת התור</Title>
+          <Text style={styles.modalText}>שירות: {selectedService?.name}</Text>
+          <Text style={styles.modalText}>אצל: {selectedBarber?.name}</Text>
+          <Text style={styles.modalText}>
+            בתאריך:{' '}
+            {selectedDate &&
+              format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he })}
+          </Text>
+          <Text style={styles.modalText}>בשעה: {selectedSlot}</Text>
+
+          <View style={styles.modalButtonContainer}>
+            <Button
+              style={styles.modalButton}
+              onPress={() => setIsConfirmModalVisible(false)}
+              mode="outlined"
+            >
+              ביטול
+            </Button>
+            <Button
+              style={styles.modalButton}
+              onPress={handleConfirmBooking}
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              mode="contained"
+            >
+              אשר וקבע תור
+            </Button>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      </Portal>
     </SafeAreaView>
   );
 };
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#000000' },
-  container: { flex: 1, paddingHorizontal: 15 },
-  centerContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#000000',
-  },
-  stepContainer: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    marginVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
-    paddingBottom: 10,
-  },
-  stepTitle: { fontSize: 22, fontWeight: '600', color: 'white' },
-  selectionContainer: { paddingBottom: 20 },
-  card: {
-    backgroundColor: '#1C1C1E',
-    borderRadius: 12,
-    padding: 15,
-    marginVertical: 8,
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  cardSelected: { borderColor: '#FFA500' },
-  profileImage: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    marginLeft: 15,
-    backgroundColor: '#333',
-  },
-  cardTitle: {
-    fontSize: 18,
-    color: 'white',
-    fontWeight: '500',
-    flex: 1,
-    textAlign: 'right',
-  },
-  cardSubText: { fontSize: 16, color: '#FFA500', fontWeight: 'bold' },
-  changeText: {
-    fontSize: 14,
-    color: '#007AFF',
-    fontWeight: '600',
-    marginLeft: 10,
-  },
-  daysVerticalContainer: { paddingBottom: 20 },
-  dayCard: {
-    backgroundColor: '#1C1C1E',
-    borderRadius: 12,
-    padding: 15,
-    marginVertical: 5,
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  dayCardDisabled: { backgroundColor: '#1C1C1E', opacity: 0.4 },
-  dayText: { color: 'white', fontSize: 16, fontWeight: '600' },
-  dayTextDisabled: { color: '#888' },
-  dateText: { color: '#aaa', fontSize: 16 },
-  slotsContainer: { paddingVertical: 10 },
-  slotButton: {
-    backgroundColor: '#1C1C1E',
-    borderRadius: 10,
-    paddingVertical: 15,
-    marginVertical: 5,
-    alignItems: 'center',
-  },
-  slotText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
-  noSlotsText: {
-    color: '#FF453A',
-    textAlign: 'center',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  noSlotsContainer: {
-    alignItems: 'center',
-    paddingVertical: 30,
-    paddingHorizontal: 15,
-    backgroundColor: '#1C1C1E',
-    borderRadius: 12,
-    marginVertical: 10,
-  },
-  waitlistInfo: {
-    color: '#aaa',
-    textAlign: 'center',
-    fontSize: 15,
-    marginTop: 10,
-    marginBottom: 20,
-    lineHeight: 22,
-  },
-  waitlistButton: {
-    width: '100%',
-    marginVertical: 8,
-    paddingVertical: 5,
-  },
-  modalContainer: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
-  },
-  modalContent: {
-    backgroundColor: '#1C1C1E',
-    width: '100%',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 25,
-    paddingBottom: 40,
-  },
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: 'white',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  modalText: {
-    fontSize: 18,
-    color: '#ccc',
-    textAlign: 'right',
-    marginBottom: 8,
-  },
-  modalButtonContainer: {
-    flexDirection: 'row-reverse',
-    marginTop: 30,
-    justifyContent: 'space-between',
-  },
-  modalButton: {
-    flex: 1,
-    padding: 15,
-    borderRadius: 15,
-    alignItems: 'center',
-    marginHorizontal: 5,
-  },
-  cancelButton: { backgroundColor: '#555' },
-  confirmButton: { backgroundColor: '#34C759' },
-  modalButtonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1 },
+    pageTitle: {
+      fontSize: 28,
+      fontFamily: 'Rubik-Bold',
+      textAlign: 'right',
+      margin: 15,
+      color: colors.text,
+    },
+    centerContent: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    },
+    choiceChip: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      padding: 8,
+      paddingHorizontal: 15,
+      borderRadius: 30,
+      marginRight: 10,
+      borderWidth: 1,
+      borderColor: colors.surface,
+    },
+    choiceChipSelected: { backgroundColor: colors.primary },
+    chipText: { color: colors.text, fontFamily: 'Rubik-Medium', fontSize: 16 },
+    chipTextSelected: { color: '#000', fontFamily: 'Rubik-Bold' },
+    avatar: { width: 30, height: 30, borderRadius: 15, marginLeft: 8 },
+    serviceItem: {
+      flexDirection: 'row-reverse',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 15,
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      marginBottom: 10,
+    },
+    serviceItemSelected: { backgroundColor: colors.primary },
+    serviceName: {
+      color: colors.text,
+      fontFamily: 'Rubik-Medium',
+      textAlign: 'right',
+      fontSize: 16,
+    },
+    serviceDuration: {
+      color: colors.placeholder,
+      fontSize: 13,
+      textAlign: 'right',
+      marginTop: 2,
+    },
+    servicePrice: {
+      color: colors.primary,
+      fontFamily: 'Rubik-Bold',
+      fontSize: 16,
+    },
+    gridContainer: {
+      flexDirection: 'row-reverse',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+    },
+    gridButton: { margin: 4 },
+    noSlotsText: {
+      color: colors.notification,
+      textAlign: 'center',
+      marginBottom: 15,
+      fontFamily: 'Rubik-Medium',
+    },
+    modalContent: {
+      backgroundColor: colors.surface,
+      padding: 25,
+      margin: 20,
+      borderRadius: 20,
+    },
+    modalTitle: {
+      fontSize: 22,
+      fontFamily: 'Rubik-Bold',
+      color: colors.text,
+      textAlign: 'center',
+      marginBottom: 20,
+    },
+    modalText: {
+      fontSize: 17,
+      color: colors.text,
+      textAlign: 'right',
+      marginBottom: 8,
+      fontFamily: 'Rubik-Regular',
+      lineHeight: 24,
+    },
+    modalButtonContainer: {
+      flexDirection: 'row-reverse',
+      marginTop: 30,
+      justifyContent: 'space-between',
+    },
+    modalButton: { flex: 1, marginHorizontal: 5 },
+  });
 
 export default BookingScreen;

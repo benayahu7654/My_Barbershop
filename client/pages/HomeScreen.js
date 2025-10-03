@@ -1,5 +1,4 @@
-// pages/HomeScreen.js
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -7,8 +6,8 @@ import {
   Image,
   Linking,
   FlatList,
-  SafeAreaView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
@@ -26,6 +25,7 @@ const HomeScreen = () => {
   const { user } = useAuth();
   const navigation = useNavigation();
   const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [bannerMessage, setBannerMessage] = useState('');
   const [featuredBarbers, setFeaturedBarbers] = useState([]);
@@ -60,7 +60,7 @@ const HomeScreen = () => {
           Toast.show({
             type: 'error',
             text1: 'שגיאה',
-            text2: 'לא ניתן לטעון את נתוני מסך הבית.',
+            text2: 'טעינת נתוני דף הבית נכשלה',
           });
         }
       };
@@ -86,90 +86,83 @@ const HomeScreen = () => {
     }
   };
 
-  const styles = createStyles(colors);
-
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <Title style={styles.headerTitle}>My Barbershop</Title>
-        {user && (
-          <IconButton
-            icon="menu"
-            size={28}
-            iconColor={colors.text}
-            onPress={() => navigation.openDrawer()}
-          />
-        )}
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.header}>
+          <Title style={styles.headerTitle}>My Barbershop</Title>
+          {user && (
+            <IconButton
+              icon="menu"
+              size={28}
+              iconColor={colors.text}
+              onPress={() => navigation.openDrawer()}
+            />
+          )}
+        </View>
+
         {bannerMessage ? (
-          <Text style={styles.banner}>{bannerMessage}</Text>
+          <Card style={styles.bannerCard}>
+            <Card.Content>
+              <Text style={styles.bannerText}>{bannerMessage}</Text>
+            </Card.Content>
+          </Card>
         ) : null}
 
         <Title style={styles.welcomeText}>
           היי {user ? user.firstName : 'אורח'}!
         </Title>
 
-        <Card style={styles.card}>
+        <Card style={styles.actionsCard}>
           <Card.Content>
             {user ? (
               <>
                 <Button
                   mode="contained"
-                  labelStyle={styles.buttonLabel}
                   style={styles.mainButton}
+                  labelStyle={styles.buttonLabel}
                   onPress={() => navigation.navigate('Booking')}
                 >
                   קבע תור חדש
                 </Button>
                 <Button
                   mode="outlined"
-                  labelStyle={styles.buttonLabel}
                   style={styles.secondaryButton}
+                  labelStyle={styles.buttonLabel}
                   onPress={() => navigation.navigate('MyAppointments')}
                 >
                   התורים שלי
                 </Button>
-                {(user.role === 'barber' || user.role === 'admin') && (
-                  <Button
-                    mode="outlined"
-                    labelStyle={styles.buttonLabel}
-                    style={styles.secondaryButton}
-                    onPress={() => navigation.navigate('BarberDashboard')}
-                  >
-                    פאנל ספר
-                  </Button>
-                )}
                 {user.role === 'admin' && (
                   <Button
                     mode="outlined"
-                    labelStyle={styles.buttonLabel}
                     style={styles.secondaryButton}
+                    labelStyle={styles.buttonLabel}
                     onPress={() => navigation.navigate('Admin')}
                   >
                     פאנל ניהול
                   </Button>
                 )}
+                {(user.role === 'barber' || user.role === 'admin') && (
+                  <Button
+                    mode="outlined"
+                    style={styles.secondaryButton}
+                    labelStyle={styles.buttonLabel}
+                    onPress={() => navigation.navigate('BarberDashboard')}
+                  >
+                    פאנל ספר
+                  </Button>
+                )}
               </>
             ) : (
-              <>
-                <Button
-                  mode="contained"
-                  labelStyle={styles.buttonLabel}
-                  style={styles.mainButton}
-                  onPress={() => navigation.navigate('Login')}
-                >
-                  התחברות
-                </Button>
-                <Button
-                  mode="outlined"
-                  labelStyle={styles.buttonLabel}
-                  style={styles.secondaryButton}
-                  onPress={() => navigation.navigate('SignUp')}
-                >
-                  הרשמה
-                </Button>
-              </>
+              <Button
+                mode="contained"
+                style={styles.mainButton}
+                labelStyle={styles.buttonLabel}
+                onPress={() => navigation.navigate('Login')}
+              >
+                התחברות / הרשמה
+              </Button>
             )}
           </Card.Content>
         </Card>
@@ -179,6 +172,7 @@ const HomeScreen = () => {
             <Title style={styles.sectionTitle}>הצוות שלנו</Title>
             <FlatList
               horizontal
+              inverted // RTL scroll
               data={featuredBarbers}
               keyExtractor={(item) => item._id}
               renderItem={({ item }) => (
@@ -216,7 +210,7 @@ const HomeScreen = () => {
           <Button
             icon="star"
             onPress={() => {
-              /*Link to app store */
+              /* Link to app store */
             }}
           >
             דרג אותנו
@@ -230,76 +224,68 @@ const HomeScreen = () => {
 const createStyles = (colors) =>
   StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: colors.background },
+    scrollContainer: { paddingBottom: 40 },
     header: {
-      flexDirection: 'row-reverse',
-      justifyContent: 'space-between',
+      flexDirection: 'row', // Changed from row-reverse
+      justifyContent: 'space-between', // This puts space between title and icon
       alignItems: 'center',
-      paddingHorizontal: 20,
+      paddingHorizontal: 15,
       paddingVertical: 10,
     },
-    headerTitle: {
-      fontSize: 26,
-      fontWeight: 'bold',
-    },
-    scrollContainer: {
-      paddingBottom: 40,
-    },
-    banner: {
+    headerTitle: { fontFamily: 'Rubik-Bold', fontSize: 24, color: colors.text },
+    bannerCard: {
+      marginHorizontal: 15,
+      marginTop: 10,
       backgroundColor: colors.primary,
-      color: 'black',
-      padding: 12,
-      textAlign: 'center',
+      borderRadius: 12,
+    },
+    bannerText: {
+      color: '#000',
+      fontFamily: 'Rubik-Medium',
       fontSize: 16,
-      fontWeight: '500',
-      marginHorizontal: 10,
-      borderRadius: 8,
-      overflow: 'hidden',
+      textAlign: 'center',
+      lineHeight: 24,
     },
     welcomeText: {
+      fontFamily: 'Rubik-Bold',
       fontSize: 32,
-      fontWeight: 'bold',
-      color: colors.text,
       textAlign: 'right',
-      marginVertical: 20,
-      paddingHorizontal: 20,
-    },
-    card: {
-      backgroundColor: colors.surface,
+      marginVertical: 25,
       marginHorizontal: 20,
-      padding: 10,
+      color: colors.text,
+    },
+    actionsCard: {
+      marginHorizontal: 20,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
     },
     mainButton: {
-      paddingVertical: 10,
       marginBottom: 15,
+      borderRadius: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.primary,
     },
     secondaryButton: {
-      paddingVertical: 10,
       marginBottom: 15,
+      borderRadius: 12,
+      paddingVertical: 5,
+      borderColor: colors.primary,
     },
-    buttonLabel: {
-      fontSize: 16,
-      fontWeight: 'bold',
-    },
-    section: {
-      marginTop: 30,
-    },
+    buttonLabel: { fontFamily: 'Rubik-Bold', fontSize: 16 },
+    section: { marginTop: 40 },
     sectionTitle: {
+      fontFamily: 'Rubik-Bold',
+      fontSize: 22,
       textAlign: 'right',
-      fontSize: 24,
-      fontWeight: 'bold',
       paddingHorizontal: 20,
       marginBottom: 15,
+      color: colors.text,
     },
-    galleryContainer: {
-      paddingHorizontal: 20,
-    },
-    barberCard: {
-      marginRight: 15,
-      width: 160,
-    },
+    galleryContainer: { paddingHorizontal: 20 },
+    barberCard: { marginLeft: 15, width: 140 },
     barberImage: {
-      width: 160,
-      height: 160,
+      width: 140,
+      height: 140,
       borderRadius: 12,
       backgroundColor: colors.surface,
     },
@@ -307,8 +293,7 @@ const createStyles = (colors) =>
       color: colors.text,
       marginTop: 10,
       textAlign: 'center',
-      fontWeight: 'bold',
-      fontSize: 16,
+      fontFamily: 'Rubik-Medium',
     },
     footer: {
       borderTopWidth: 1,

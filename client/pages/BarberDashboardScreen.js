@@ -1,12 +1,6 @@
-// pages/BarberDashboardScreen.js
 import React, { useState, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  FlatList,
-  ActivityIndicator,
-  SafeAreaView,
-} from 'react-native';
+import { View, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, useTheme, Card, Title, Button, List } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { format, isToday } from 'date-fns';
@@ -88,22 +82,20 @@ const BarberDashboardScreen = ({ navigation }) => {
 
   if (isLoading) {
     return (
-      <ActivityIndicator
-        style={styles.loader}
-        size="large"
-        color={colors.primary}
-      />
+      <View style={styles.loader}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <Title style={styles.title}>לוח הבקרה שלי</Title>
 
       <View style={styles.navContainer}>
         <Button
           icon="image-multiple"
-          mode="contained"
+          mode="contained-tonal"
           style={styles.navButton}
           onPress={() => navigation.navigate('BarberGallery')}
         >
@@ -111,7 +103,7 @@ const BarberDashboardScreen = ({ navigation }) => {
         </Button>
         <Button
           icon="message-text"
-          mode="contained"
+          mode="contained-tonal"
           style={styles.navButton}
           onPress={() => navigation.navigate('BarberMessages')}
         >
@@ -119,7 +111,7 @@ const BarberDashboardScreen = ({ navigation }) => {
         </Button>
         <Button
           icon="clipboard-list-outline"
-          mode="contained"
+          mode="contained-tonal"
           style={styles.navButton}
           onPress={() => navigation.navigate('BarberWaitingList')}
         >
@@ -148,11 +140,16 @@ const BarberDashboardScreen = ({ navigation }) => {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    loader: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    },
     title: {
       textAlign: 'center',
       fontSize: 26,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
       marginVertical: 20,
       color: colors.text,
     },
@@ -167,20 +164,26 @@ const createStyles = (colors) =>
     listTitle: {
       textAlign: 'right',
       paddingHorizontal: 20,
-      fontSize: 20,
+      fontSize: 22,
       marginBottom: 10,
       color: colors.text,
+      fontFamily: 'Rubik-Bold',
     },
     card: {
       backgroundColor: colors.surface,
       marginHorizontal: 15,
       marginBottom: 10,
+      borderRadius: 12,
     },
-    cardTitle: { textAlign: 'right', fontWeight: 'bold', color: colors.text },
+    cardTitle: {
+      textAlign: 'right',
+      fontFamily: 'Rubik-Bold',
+      color: colors.text,
+    },
     cardSubtitle: { textAlign: 'right', color: colors.placeholder },
     timeText: {
       color: colors.primary,
-      fontWeight: 'bold',
+      fontFamily: 'Rubik-Bold',
       marginRight: 15,
       alignSelf: 'center',
     },
