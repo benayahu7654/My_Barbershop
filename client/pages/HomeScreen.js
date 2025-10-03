@@ -226,8 +226,8 @@ const createStyles = (colors) =>
     safeArea: { flex: 1, backgroundColor: colors.background },
     scrollContainer: { paddingBottom: 40 },
     header: {
-      flexDirection: 'row', // Changed from row-reverse
-      justifyContent: 'space-between', // This puts space between title and icon
+      flexDirection: 'row-reverse',
+      justifyContent: 'space-between',
       alignItems: 'center',
       paddingHorizontal: 15,
       paddingVertical: 10,

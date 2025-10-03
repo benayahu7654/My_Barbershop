@@ -39,7 +39,17 @@ export function DrawerContent(props) {
               icon={({ size }) => (
                 <Icon name="home-outline" color={colors.text} size={size} />
               )}
-              label={() => <Text style={{ color: colors.text }}>מסך הבית</Text>}
+              label={() => (
+                <Text
+                  style={{
+                    color: colors.text,
+                    width: '100%',
+                    textAlign: 'right',
+                  }}
+                >
+                  מסך הבית
+                </Text>
+              )}
               onPress={() => navigateToScreen('Home')}
             />
             <DrawerItem
@@ -47,7 +57,15 @@ export function DrawerContent(props) {
                 <Icon name="calendar-plus" color={colors.text} size={size} />
               )}
               label={() => (
-                <Text style={{ color: colors.text }}>הזמנת תור</Text>
+                <Text
+                  style={{
+                    color: colors.text,
+                    width: '100%',
+                    textAlign: 'right',
+                  }}
+                >
+                  הזמנת תור
+                </Text>
               )}
               onPress={() => navigateToScreen('Booking')}
             />
@@ -56,7 +74,15 @@ export function DrawerContent(props) {
                 <Icon name="calendar-clock" color={colors.text} size={size} />
               )}
               label={() => (
-                <Text style={{ color: colors.text }}>התורים שלי</Text>
+                <Text
+                  style={{
+                    color: colors.text,
+                    width: '100%',
+                    textAlign: 'right',
+                  }}
+                >
+                  התורים שלי
+                </Text>
               )}
               onPress={() => navigateToScreen('MyAppointments')}
             />
@@ -69,7 +95,15 @@ export function DrawerContent(props) {
                 />
               )}
               label={() => (
-                <Text style={{ color: colors.text }}>הצוות שלנו</Text>
+                <Text
+                  style={{
+                    color: colors.text,
+                    width: '100%',
+                    textAlign: 'right',
+                  }}
+                >
+                  הצוות שלנו
+                </Text>
               )}
               onPress={() => navigateToScreen('OurTeam')}
             />

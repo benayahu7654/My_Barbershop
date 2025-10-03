@@ -1253,7 +1253,7 @@ app.get(
     try {
       const barbers = await Barber.find({}).populate(
         'userAccount',
-        'phoneNumber'
+        'firstName lastName phoneNumber'
       );
       res.status(200).json({
         success: true,

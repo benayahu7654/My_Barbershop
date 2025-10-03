@@ -195,7 +195,10 @@ const ManageBarbersScreen = ({ navigation }) => {
   }, [allUsers, barbers, userSearchQuery]);
 
   const renderItem = ({ item }) => (
-    <Card style={styles.card}>
+    <Card
+      style={styles.card}
+      onPress={() => navigation.navigate('EditBarberScreen', { barber: item })}
+    >
       <List.Item
         title={item.name}
         description={
