@@ -867,35 +867,51 @@ app.delete(
           .json({ success: false, message: 'Barber not found.' });
       }
 
-      // 1. Find and cancel all future scheduled appointments for this barber
-      await Appointment.updateMany(
-        {
-          barber: barberId,
-          status: 'scheduled',
-          startTime: { $gte: new Date() },
-        },
-        { $set: { status: 'cancelled_by_barber' } }
-      );
+      // 1. Find all future appointments to be canceled and get user details
+      const appointmentsToCancel = await Appointment.find({
+        barber: barberId,
+        status: 'scheduled',
+        startTime: { $gte: new Date() },
+      }).populate('user', 'firstName phoneNumber');
 
-      // 2. Delete all waiting lists associated with this barber
+      // 2. Loop through appointments and send SMS to each affected user
+      for (const appointment of appointmentsToCancel) {
+        if (appointment.user && appointment.user.phoneNumber) {
+          const user = appointment.user;
+          const formattedPhoneNumber = `+972${user.phoneNumber.substring(1)}`;
+          const messageBody = `שלום ${user.firstName}, לצערנו אנו נאלצים לבטל את תורך שנקבע אצל ${barber.name}, מכיוון שהספר אינו זמין עוד במערכת. אנו מתנצלים על אי הנוחות.`;
+
+          await sendSms(formattedPhoneNumber, messageBody);
+        }
+      }
+
+      // 3. Now, update the status of all found appointments
+      const appointmentIdsToCancel = appointmentsToCancel.map((app) => app._id);
+      if (appointmentIdsToCancel.length > 0) {
+        await Appointment.updateMany(
+          { _id: { $in: appointmentIdsToCancel } },
+          { $set: { status: 'cancelled_by_barber' } }
+        );
+      }
+
+      // Delete all waiting lists associated with this barber
       await WaitingList.deleteMany({ barber: barberId });
 
-      // 3. If the barber is linked to a user account, revert their role to 'client'
+      // If the barber is linked to a user account, revert their role to 'client'
       if (barber.userAccount) {
         await User.findByIdAndUpdate(barber.userAccount, {
           $set: { role: 'client' },
         });
       }
 
-      // 4. Finally, delete the barber document itself
+      //delete the barber document itself
       await Barber.findByIdAndDelete(barberId);
 
-      res
-        .status(200)
-        .json({
-          success: true,
-          message: 'Barber and all related data deleted successfully.',
-        });
+      res.status(200).json({
+        success: true,
+        message:
+          'Barber, related data deleted, and clients notified successfully.',
+      });
     } catch (error) {
       console.error('Error deleting barber:', error);
       res.status(500).json({ success: false, message: 'Server error.' });
