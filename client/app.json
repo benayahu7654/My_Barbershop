@@ -21,6 +21,11 @@
       "package": "com.benayahu.MyBarbershopApp",
       "edgeToEdgeEnabled": true
     },
-    "web": {}
+    "web": {},
+    "extra": {
+      "eas": {
+        "projectId": "bf38d7a7-64aa-438b-92ce-4e60ca4d91ba"
+      }
+    }
   }
 }

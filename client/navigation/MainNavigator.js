@@ -34,6 +34,7 @@ import BarberWaitingListScreen from '../pages/BarberWaitingListScreen';
 import OurTeamScreen from '../pages/OurTeamScreen';
 import ServicesScreen from '../pages/ServicesScreen';
 import EditBarberScreen from '../pages/EditBarberScreen';
+import EditMyProfileScreen from '../pages/EditMyProfileScreen';
 
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
@@ -201,6 +202,11 @@ const MainStack = () => {
         name="EditBarberScreen"
         component={EditBarberScreen}
         options={{ title: 'עריכת פרטי ספר' }}
+      />
+      <Stack.Screen
+        name="EditMyProfile"
+        component={EditMyProfileScreen}
+        options={{ title: 'עריכת פרופיל' }}
       />
     </Stack.Navigator>
   );

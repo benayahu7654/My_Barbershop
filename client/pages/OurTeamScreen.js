@@ -12,8 +12,11 @@ import { Text, useTheme, Card, Title, Paragraph } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 import { serverBaseUrl } from '../config/api';
+import { TouchableOpacity } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 
 const OurTeamScreen = () => {
+  const navigation = useNavigation();
   const { colors } = useTheme();
   const styles = createStyles(colors);
 
@@ -43,17 +46,23 @@ const OurTeamScreen = () => {
   );
 
   const renderBarberItem = ({ item }) => (
-    <Card style={styles.card}>
-      <Image
-        source={{
-          uri: item.profileImageUrl || 'https://via.placeholder.com/200',
-        }}
-        style={styles.cardImage}
-      />
-      <Card.Content style={styles.cardContent}>
-        <Title style={styles.cardTitle}>{item.name}</Title>
-      </Card.Content>
-    </Card>
+    <TouchableOpacity
+      onPress={() =>
+        navigation.navigate('BarberGallery', { barberId: item._id })
+      }
+    >
+      <Card style={styles.card}>
+        <Image
+          source={{
+            uri: item.profileImageUrl || 'https://via.placeholder.com/200',
+          }}
+          style={styles.cardImage}
+        />
+        <Card.Content style={styles.cardContent}>
+          <Title style={styles.cardTitle}>{item.name}</Title>
+        </Card.Content>
+      </Card>
+    </TouchableOpacity>
   );
 
   if (isLoading) {

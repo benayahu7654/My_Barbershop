@@ -39,7 +39,7 @@ const ManageBarbersScreen = ({ navigation }) => {
 
   useFocusEffect(
     useCallback(() => {
-      const loadData = async () => {
+      const fetchData = async () => {
         setIsLoading(true);
         try {
           const [barbersRes, usersRes] = await Promise.all([
@@ -66,7 +66,7 @@ const ManageBarbersScreen = ({ navigation }) => {
       };
 
       if (token) {
-        loadData();
+        fetchData();
       }
     }, [token])
   );

@@ -79,7 +79,7 @@ const EditUserScreen = () => {
         text1: 'הצלחה',
         text2: 'פרטי המשתמש עודכנו.',
       });
-      navigation.pop(2); // Go back two screens to the main list
+      navigation.pop(2);
     } catch (error) {
       Toast.show({
         type: 'error',

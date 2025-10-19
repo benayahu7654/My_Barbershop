@@ -44,6 +44,10 @@ const AppointmentSchema = new mongoose.Schema(
     title: {
       type: String,
     },
+    reminderSent: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

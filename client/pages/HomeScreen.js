@@ -17,7 +17,14 @@ import {
   IconButton,
   useTheme,
   Card,
+  FAB,
+  Portal,
+  Modal,
+  List,
+  ActivityIndicator,
 } from 'react-native-paper';
+import { format } from 'date-fns';
+import { he } from 'date-fns/locale';
 import { serverBaseUrl } from '../config/api';
 import Toast from 'react-native-toast-message';
 
@@ -30,6 +37,10 @@ const HomeScreen = () => {
   const [bannerMessage, setBannerMessage] = useState('');
   const [featuredBarbers, setFeaturedBarbers] = useState([]);
   const [links, setLinks] = useState({ whatsapp: '', navigation: '' });
+
+  const [modalVisible, setModalVisible] = useState(false);
+  const [nextAppointments, setNextAppointments] = useState([]);
+  const [isFetchingNext, setIsFetchingNext] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -67,6 +78,34 @@ const HomeScreen = () => {
       fetchData();
     }, [])
   );
+
+  const findNextAvailable = async () => {
+    setIsFetchingNext(true);
+    setModalVisible(true);
+    try {
+      const servicesRes = await fetch(`${serverBaseUrl}/api/services`);
+      const servicesData = await servicesRes.json();
+      if (!servicesData.success || servicesData.data.length === 0) {
+        throw new Error('לא נמצאו שירותים זמינים');
+      }
+      const defaultServiceId = servicesData.data[0]._id;
+
+      const response = await fetch(
+        `${serverBaseUrl}/api/appointments/next-available?serviceId=${defaultServiceId}`
+      );
+      const data = await response.json();
+      if (data.success) {
+        setNextAppointments(data.data);
+      } else {
+        throw new Error('לא נמצאו תורים קרובים');
+      }
+    } catch (error) {
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
+      setModalVisible(false);
+    } finally {
+      setIsFetchingNext(false);
+    }
+  };
 
   const handleLinkPress = (url) => {
     if (url) {
@@ -217,6 +256,46 @@ const HomeScreen = () => {
           </Button>
         </View>
       </ScrollView>
+      <FAB
+        icon="calendar-clock"
+        style={styles.fab}
+        onPress={findNextAvailable}
+        label="תורים קרובים"
+      />
+
+      <Portal>
+        <Modal
+          visible={modalVisible}
+          onDismiss={() => setModalVisible(false)}
+          contentContainerStyle={styles.modalContainer}
+        >
+          <Title style={{ textAlign: 'right', marginBottom: 15 }}>
+            5 התורים הפנויים הבאים
+          </Title>
+          {isFetchingNext ? (
+            <ActivityIndicator color={colors.primary} size="large" />
+          ) : nextAppointments.length > 0 ? (
+            nextAppointments.map((app, index) => (
+              <List.Item
+                key={index}
+                title={`אצל ${app.barber.name}`}
+                description={format(
+                  new Date(app.startTime),
+                  'EEEE, dd/MM HH:mm',
+                  { locale: he }
+                )}
+                titleStyle={{ textAlign: 'right' }}
+                descriptionStyle={{ textAlign: 'right' }}
+                left={() => <List.Icon icon="calendar" />}
+              />
+            ))
+          ) : (
+            <Text style={{ textAlign: 'center' }}>
+              לא נמצאו תורים פנויים בקרוב.
+            </Text>
+          )}
+        </Modal>
+      </Portal>
     </SafeAreaView>
   );
 };
@@ -302,6 +381,19 @@ const createStyles = (colors) =>
       paddingVertical: 15,
       flexDirection: 'row',
       justifyContent: 'space-around',
+    },
+    fab: {
+      position: 'absolute',
+      margin: 16,
+      left: 0,
+      bottom: 0,
+      backgroundColor: colors.primary,
+    },
+    modalContainer: {
+      backgroundColor: colors.surface,
+      padding: 20,
+      margin: 20,
+      borderRadius: 12,
     },
   });
 

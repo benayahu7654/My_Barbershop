@@ -13,6 +13,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Toast from 'react-native-toast-message';
 import { useAuth } from '../context/AuthContext';
+import { useRoute } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
 
 // This is a placeholder for a real upload function
@@ -34,6 +35,8 @@ const BarberGalleryScreen = () => {
   const { colors } = useTheme();
   const styles = createStyles(colors);
   const { token } = useAuth();
+  const route = useRoute();
+  const barberId = route.params?.barberId;
 
   const [gallery, setGallery] = useState([]);
   const [preferredImage, setPreferredImage] = useState('');
@@ -44,8 +47,12 @@ const BarberGalleryScreen = () => {
     useCallback(() => {
       const fetchBarberProfile = async () => {
         setIsLoading(true);
+        const endpoint = barberId
+          ? `${serverBaseUrl}/api/barbers/${barberId}`
+          : `${serverBaseUrl}/api/barbers/me`;
+
         try {
-          const response = await fetch(`${serverBaseUrl}/api/barbers/me`, {
+          const response = await fetch(endpoint, {
             headers: { Authorization: `Bearer ${token}` },
           });
           const data = await response.json();
@@ -65,7 +72,7 @@ const BarberGalleryScreen = () => {
       if (token) {
         fetchBarberProfile();
       }
-    }, [token])
+    }, [token, barberId])
   );
 
   const handleAddImages = async () => {
@@ -78,7 +85,7 @@ const BarberGalleryScreen = () => {
     }
 
     let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaType.Image,
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       quality: 0.8,
     });
@@ -166,10 +173,14 @@ const BarberGalleryScreen = () => {
     <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <ScrollView>
         <View style={styles.header}>
-          <Title style={styles.title}>ניהול הגלריה שלי</Title>
-          <Text variant="bodyMedium" style={styles.subtitle}>
-            הוסף, מחק ובחר תמונה מועדפת שתוצג ללקוחות.
-          </Text>
+          <Title style={styles.title}>
+            {isManagementMode ? 'ניהול הגלריה שלי' : 'הגלריה של הספר'}
+          </Title>
+          {isManagementMode && (
+            <Text variant="bodyMedium" style={styles.subtitle}>
+              הוסף, מחק ובחר תמונה מועדפת שתוצג ללקוחות.
+            </Text>
+          )}
         </View>
 
         <View style={styles.galleryContainer}>
@@ -184,43 +195,49 @@ const BarberGalleryScreen = () => {
                   size={24}
                 />
               )}
-              <View style={styles.buttonOverlay}>
-                <IconButton
-                  icon="star-outline"
-                  iconColor="white"
-                  size={20}
-                  onPress={() => handleSetPreferred(url)}
-                />
-                <IconButton
-                  icon="delete"
-                  iconColor="#FF453A"
-                  size={20}
-                  onPress={() => handleDeleteImage(url)}
-                />
-              </View>
+              {isManagementMode && (
+                <View style={styles.buttonOverlay}>
+                  <IconButton
+                    icon="star-outline"
+                    iconColor="white"
+                    size={20}
+                    onPress={() => handleSetPreferred(url)}
+                  />
+                  <IconButton
+                    icon="delete"
+                    iconColor="#FF453A"
+                    size={20}
+                    onPress={() => handleDeleteImage(url)}
+                  />
+                </View>
+              )}
             </View>
           ))}
         </View>
 
-        <Button
-          icon="plus"
-          mode="contained-tonal"
-          onPress={handleAddImages}
-          style={styles.button}
-          loading={isSubmitting}
-        >
-          הוסף תמונות
-        </Button>
+        {isManagementMode && (
+          <Button
+            icon="plus"
+            mode="contained-tonal"
+            onPress={handleAddImages}
+            style={styles.button}
+            loading={isSubmitting}
+          >
+            הוסף תמונות
+          </Button>
+        )}
       </ScrollView>
-      <Button
-        mode="contained"
-        onPress={handleSaveChanges}
-        loading={isSubmitting}
-        disabled={isSubmitting}
-        style={styles.saveButton}
-      >
-        שמור שינויים
-      </Button>
+      {isManagementMode && (
+        <Button
+          mode="contained"
+          onPress={handleSaveChanges}
+          loading={isSubmitting}
+          disabled={isSubmitting}
+          style={styles.saveButton}
+        >
+          שמור שינויים
+        </Button>
+      )}
     </SafeAreaView>
   );
 };

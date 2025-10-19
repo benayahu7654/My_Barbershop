@@ -37,14 +37,35 @@ export function DrawerContent(props) {
           <Drawer.Section style={styles.drawerSection}>
             <DrawerItem
               icon={({ size }) => (
+                <Icon
+                  name="account-edit-outline"
+                  color={colors.text}
+                  size={size}
+                />
+              )}
+              label={() => (
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontFamily: 'Rubik-Regular',
+                    fontSize: 15,
+                  }}
+                >
+                  עריכת פרופיל
+                </Text>
+              )}
+              onPress={() => navigateToScreen('EditMyProfile')}
+            />
+            <DrawerItem
+              icon={({ size }) => (
                 <Icon name="home-outline" color={colors.text} size={size} />
               )}
               label={() => (
                 <Text
                   style={{
                     color: colors.text,
-                    width: '100%',
-                    textAlign: 'right',
+                    fontFamily: 'Rubik-Regular',
+                    fontSize: 15,
                   }}
                 >
                   מסך הבית
@@ -60,8 +81,8 @@ export function DrawerContent(props) {
                 <Text
                   style={{
                     color: colors.text,
-                    width: '100%',
-                    textAlign: 'right',
+                    fontFamily: 'Rubik-Regular',
+                    fontSize: 15,
                   }}
                 >
                   הזמנת תור
@@ -77,8 +98,8 @@ export function DrawerContent(props) {
                 <Text
                   style={{
                     color: colors.text,
-                    width: '100%',
-                    textAlign: 'right',
+                    fontFamily: 'Rubik-Regular',
+                    fontSize: 15,
                   }}
                 >
                   התורים שלי
@@ -98,8 +119,8 @@ export function DrawerContent(props) {
                 <Text
                   style={{
                     color: colors.text,
-                    width: '100%',
-                    textAlign: 'right',
+                    fontFamily: 'Rubik-Regular',
+                    fontSize: 15,
                   }}
                 >
                   הצוות שלנו
@@ -183,7 +204,9 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'right',
   },
-  drawerSection: { marginTop: 15, alignItems: 'flex-end' },
+  drawerSection: {
+    marginTop: 15,
+  },
   bottomDrawerSection: {
     marginBottom: 15,
     borderTopColor: '#333',

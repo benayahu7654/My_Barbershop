@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -9,6 +9,7 @@ import {
   Button,
   Switch,
   List,
+  Checkbox,
 } from 'react-native-paper';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
@@ -29,6 +30,31 @@ const EditBarberScreen = () => {
     initialBarber.workingHours.sort((a, b) => a.dayOfWeek - b.dayOfWeek)
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [allServices, setAllServices] = useState([]);
+  const [selectedServices, setSelectedServices] = useState(
+    initialBarber.services || []
+  );
+
+  useEffect(() => {
+    const fetchAllServices = async () => {
+      try {
+        const response = await fetch(`${serverBaseUrl}/api/admin/services`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await response.json();
+        if (data.success) {
+          setAllServices(data.data);
+        }
+      } catch (error) {
+        Toast.show({
+          type: 'error',
+          text1: 'שגיאה',
+          text2: 'טעינת רשימת השירותים נכשלה',
+        });
+      }
+    };
+    fetchAllServices();
+  }, [token]);
 
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -36,6 +62,14 @@ const EditBarberScreen = () => {
     const updatedHours = [...workingHours];
     updatedHours[dayIndex][field] = value;
     setWorkingHours(updatedHours);
+  };
+
+  const handleServiceToggle = (serviceId) => {
+    if (selectedServices.includes(serviceId)) {
+      setSelectedServices((prev) => prev.filter((id) => id !== serviceId));
+    } else {
+      setSelectedServices((prev) => [...prev, serviceId]);
+    }
   };
 
   const handleSaveChanges = async () => {
@@ -50,7 +84,7 @@ const EditBarberScreen = () => {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify({ name, services: selectedServices }),
         }
       );
 
@@ -106,6 +140,27 @@ const EditBarberScreen = () => {
             mode="outlined"
             style={styles.input}
           />
+        </View>
+
+        <Title style={styles.sectionTitle}>עריכת שירותים</Title>
+        <View style={styles.section}>
+          {allServices.map((service) => (
+            <List.Item
+              key={service._id}
+              title={service.name}
+              style={styles.serviceItem}
+              right={() => (
+                <Checkbox.Android
+                  status={
+                    selectedServices.includes(service._id)
+                      ? 'checked'
+                      : 'unchecked'
+                  }
+                  onPress={() => handleServiceToggle(service._id)}
+                />
+              )}
+            />
+          ))}
         </View>
 
         <Title style={styles.sectionTitle}>שעות עבודה</Title>
@@ -188,13 +243,18 @@ const createStyles = (colors) =>
       marginHorizontal: 15,
       marginBottom: 10,
     },
-    input: { textAlign: 'right' },
+    input: {
+      textAlign: 'right',
+    },
     accordion: {
       backgroundColor: colors.surface,
       borderRadius: 8,
       marginBottom: 2,
     },
-    dayEditor: { padding: 15, backgroundColor: '#2a2a2a' },
+    dayEditor: {
+      padding: 15,
+      backgroundColor: '#2a2a2a',
+    },
     switchContainer: {
       flexDirection: 'row-reverse',
       justifyContent: 'space-between',
@@ -205,8 +265,21 @@ const createStyles = (colors) =>
       justifyContent: 'space-around',
       marginTop: 15,
     },
-    timeInput: { width: '48%', textAlign: 'center' },
-    saveButton: { margin: 20, paddingVertical: 8 },
+    timeInput: {
+      width: '48%',
+      textAlign: 'center',
+    },
+    saveButton: {
+      margin: 20,
+      paddingVertical: 8,
+    },
+    serviceItem: {
+      backgroundColor: colors.surface,
+      borderRadius: 8,
+      marginBottom: 5,
+      paddingHorizontal: 10,
+      textAlign: 'right',
+    },
   });
 
 export default EditBarberScreen;

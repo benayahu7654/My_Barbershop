@@ -18,7 +18,7 @@ import {
   List,
   Modal,
   Portal,
-} from 'react-native-paper'; // Note: Paragraph is removed
+} from 'react-native-paper';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { format, addDays } from 'date-fns';
 import { he } from 'date-fns/locale';
@@ -48,11 +48,10 @@ const UserDetailsScreen = ({ navigation }) => {
         }
       );
       const data = await response.json();
-      if (data.success) {
-        setUserData(data.data);
-      } else {
-        throw new Error('Failed to fetch user details');
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to fetch user details');
       }
+      setUserData(data.data);
     } catch (error) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
     } finally {
@@ -60,7 +59,13 @@ const UserDetailsScreen = ({ navigation }) => {
     }
   }, [userId, token]);
 
-  useFocusEffect(fetchUserDetails);
+  useFocusEffect(
+    useCallback(() => {
+      if (userId && token) {
+        fetchUserDetails();
+      }
+    }, [fetchUserDetails, userId, token])
+  );
 
   const updateUserBlockStatus = async (block, untilDate) => {
     setBlockModalVisible(false);

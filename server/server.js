@@ -7,6 +7,7 @@ const express = require('express');
 const cors = require('cors');
 const twilio = require('twilio');
 const jwt = require('jsonwebtoken');
+const cron = require('node-cron');
 const User = require('./models/User');
 const Service = require('./models/Service');
 const Appointment = require('./models/Appointment');
@@ -16,6 +17,10 @@ const Message = require('./models/Message');
 const WaitingList = require('./models/WaitingList');
 const Setting = require('./models/Setting');
 const mongoose = require('mongoose');
+const multer = require('multer');
+const path = require('path');
+const storage = multer.memoryStorage();
+const upload = multer({ storage: storage });
 require('dotenv').config();
 
 // Initialize Express App
@@ -68,6 +73,13 @@ async function sendSms(toPhoneNumber, messageBody) {
     console.error('Failed to send SMS:', error);
     return { success: false, error: error.message };
   }
+}
+
+async function uploadImageToServer(file) {
+  console.log(`Uploading file: ${file.originalname}`);
+  return `https://your-storage-service.com/path/to/${Date.now()}_${
+    file.originalname
+  }`;
 }
 
 // Helper function to generate OTP
@@ -326,11 +338,13 @@ app.post(
         });
       }
 
+      const startTimeDate = new Date(startTime);
+
       const conflictingEvent = await Appointment.findOne({
         barber: barberId,
         status: 'scheduled',
         startTime: { $lt: new Date(endTime) },
-        endTime: { $gt: new Date(startTime) },
+        endTime: { $gt: startTimeDate },
       });
 
       if (conflictingEvent) {
@@ -342,7 +356,7 @@ app.post(
 
       const eventDetails = {
         barber: barberId,
-        startTime: new Date(startTime),
+        startTime: startTimeDate,
         endTime: new Date(endTime),
       };
 
@@ -357,6 +371,31 @@ app.post(
 
       const newEvent = new Appointment(eventDetails);
       await newEvent.save();
+
+      if (eventDetails.type === 'booking') {
+        try {
+          const user = await User.findById(userId);
+          if (user && user.phoneNumber) {
+            const formattedDate = startTimeDate.toLocaleDateString('he-IL', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            });
+            const formattedTime = startTimeDate.toLocaleTimeString('he-IL', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            });
+
+            const messageBody = `שלום ${user.firstName}, תורך למספרה נקבע בהצלחה ליום ${formattedDate} בשעה ${formattedTime}.`;
+            const formattedPhoneNumber = `+972${user.phoneNumber.substring(1)}`;
+
+            await sendSms(formattedPhoneNumber, messageBody);
+          }
+        } catch (smsError) {
+          console.error('SMS sending failed after admin booking:', smsError);
+        }
+      }
 
       res.status(201).json({
         success: true,
@@ -1096,6 +1135,36 @@ app.get(
 
 //====================================================================
 
+app.put(
+  '/api/barbers/me/profile-image',
+  [authMiddleware, barberProfileMiddleware, upload.single('profileImage')],
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'לא נבחרה תמונה.' });
+      }
+      const imageUrl = `https://ui-avatars.com/api/?name=${req.barber.name.replace(
+        ' ',
+        '+'
+      )}&size=200`;
+
+      req.barber.profileImageUrl = imageUrl;
+      await req.barber.save();
+
+      res.status(200).json({
+        success: true,
+        message: 'תמונת הפרופיל עודכנה.',
+        data: req.barber,
+      });
+    } catch (error) {
+      console.error('Error updating profile image:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 // Endpoint for a user to join a waiting list
 app.post('/api/waiting-list/join', authMiddleware, async (req, res) => {
   try {
@@ -1710,6 +1779,29 @@ app.post('/api/appointments', authMiddleware, async (req, res) => {
 
     await newAppointment.save();
 
+    try {
+      const user = await User.findById(userId);
+      if (user && user.phoneNumber) {
+        const formattedDate = startTimeDate.toLocaleDateString('he-IL', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        });
+        const formattedTime = startTimeDate.toLocaleTimeString('he-IL', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+
+        const messageBody = `שלום ${user.firstName}, תורך למספרה נקבע בהצלחה ליום ${formattedDate} בשעה ${formattedTime}.`;
+        const formattedPhoneNumber = `+972${user.phoneNumber.substring(1)}`;
+
+        await sendSms(formattedPhoneNumber, messageBody);
+      }
+    } catch (smsError) {
+      console.error('SMS sending failed after booking:', smsError);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Appointment booked successfully!',
@@ -1865,28 +1957,24 @@ app.get('/api/availability', async (req, res) => {
   if (!date || !serviceId || !barberId) {
     return res.status(400).json({
       success: false,
-      message: 'Date, serviceId , and barberId are required.',
+      message: 'Date, serviceId, and barberId are required.',
     });
   }
 
   try {
-    const requestedDate = new Date(date);
-    const startOfDayCheck = new Date(
-      Date.UTC(
-        requestedDate.getUTCFullYear(),
-        requestedDate.getUTCMonth(),
-        requestedDate.getUTCDate()
-      )
-    );
-    const endOfDayCheck = new Date(startOfDayCheck);
-    endOfDayCheck.setUTCDate(endOfDayCheck.getUTCDate() + 1);
+    // Create UTC boundaries for the query to match how MongoDB stores dates
+    const requestedDateUTC = new Date(date + 'T00:00:00.000Z');
+    const startOfDay = requestedDateUTC;
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
     const isClosed = await Closure.findOne({
-      date: { $gte: startOfDayCheck, $lt: endOfDayCheck },
+      date: { $gte: startOfDay, $lt: endOfDay },
     });
     if (isClosed) {
       return res.status(200).json({ success: true, data: [] });
     }
+
     const [barber, service] = await Promise.all([
       Barber.findById(barberId),
       Service.findById(serviceId),
@@ -1897,15 +1985,14 @@ app.get('/api/availability', async (req, res) => {
         .status(404)
         .json({ success: false, message: 'Barber not found.' });
     }
-
     if (!service) {
       return res
         .status(404)
         .json({ success: false, message: 'Service not found.' });
     }
 
-    const selectedDateObj = new Date(date);
-    const dayOfWeek = selectedDateObj.getDay();
+    const selectedDateObj = new Date(date + 'T00:00:00.000Z');
+    const dayOfWeek = selectedDateObj.getUTCDay();
     const dayWorkingHours = barber.workingHours.find(
       (wh) => wh.dayOfWeek === dayOfWeek
     );
@@ -1914,6 +2001,13 @@ app.get('/api/availability', async (req, res) => {
       return res.status(200).json({ success: true, data: [] });
     }
 
+    const existingAppointments = await Appointment.find({
+      barber: barberId,
+      status: 'scheduled',
+      startTime: { $gte: startOfDay, $lt: endOfDay },
+    });
+
+    const availableSlots = [];
     const workStartHour = parseInt(dayWorkingHours.startTime.split(':')[0]);
     const workStartMinute = parseInt(dayWorkingHours.startTime.split(':')[1]);
     const workEndHour = parseInt(dayWorkingHours.endTime.split(':')[0]);
@@ -1921,28 +2015,34 @@ app.get('/api/availability', async (req, res) => {
     const serviceDuration = service.durationInMinutes;
     const slotInterval = barber.slotInterval;
 
-    const startOfDay = new Date(date);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(date);
-    endOfDay.setHours(23, 59, 59, 999);
+    // Create slotter in UTC
+    const slotter = new Date(
+      Date.UTC(
+        selectedDateObj.getUTCFullYear(),
+        selectedDateObj.getUTCMonth(),
+        selectedDateObj.getUTCDate(),
+        workStartHour,
+        workStartMinute
+      )
+    );
 
-    const existingAppointments = await Appointment.find({
-      barber: barberId,
-      status: 'scheduled',
-      startTime: { $gte: startOfDay, $lte: endOfDay },
-    });
+    // Create endBoundary in UTC
+    const endBoundary = new Date(
+      Date.UTC(
+        selectedDateObj.getUTCFullYear(),
+        selectedDateObj.getUTCMonth(),
+        selectedDateObj.getUTCDate(),
+        workEndHour,
+        workEndMinute
+      )
+    );
 
-    const availableSlots = [];
-    const slotter = new Date(selectedDateObj);
-    slotter.setHours(workStartHour, workStartMinute, 0, 0);
-
-    const endBoundary = new Date(selectedDateObj);
-    endBoundary.setHours(workEndHour, workEndMinute, 0, 0);
+    const now = new Date();
 
     while (slotter < endBoundary) {
       const slotStartTime = new Date(slotter);
 
-      if (slotStartTime >= new Date()) {
+      if (slotStartTime >= now) {
         const slotEndTime = new Date(
           slotStartTime.getTime() + serviceDuration * 60000
         );
@@ -1959,14 +2059,16 @@ app.get('/api/availability', async (req, res) => {
           }
         }
       }
-      slotter.setMinutes(slotter.getMinutes() + slotInterval);
+      slotter.setUTCMinutes(slotter.getUTCMinutes() + slotInterval);
     }
 
+    // Format the output based on the desired timezone (e.g., 'he-IL' for Israel)
     const formattedSlots = availableSlots.map((slot) =>
       slot.toLocaleTimeString('he-IL', {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
+        timeZone: 'Asia/Jerusalem', // Specify the barbershop's timezone
       })
     );
 
@@ -1977,7 +2079,41 @@ app.get('/api/availability', async (req, res) => {
       success: false,
       message: 'Server error while fetching availability.',
     });
-  }
+  } // PUT: Update the logged-in user's own details
+  app.put('/api/users/me', authMiddleware, async (req, res) => {
+    try {
+      const { firstName, lastName } = req.body;
+      const userId = req.user.id; // Get user ID from the token
+
+      if (!firstName || !lastName) {
+        return res.status(400).json({
+          success: false,
+          message: 'First name and last name are required.',
+        });
+      }
+
+      const updatedUser = await User.findByIdAndUpdate(
+        userId,
+        { firstName, lastName },
+        { new: true, runValidators: true }
+      ).select('firstName lastName');
+
+      if (!updatedUser) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'User not found.' });
+      }
+
+      res.status(200).json({
+        success: true,
+        message: 'Profile updated successfully!',
+        data: updatedUser,
+      });
+    } catch (error) {
+      console.error('Error updating user profile:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  });
 });
 
 // Endpoint for all actice services
@@ -2210,6 +2346,56 @@ app.post('/api/auth/verify-otp', async (req, res) => {
 
 app.get('/', (req, res) => {
   res.send('Welcome to My_Barbershop API');
+});
+
+// Setting a scheduled task to run every 15 minutes
+cron.schedule('*/15 * * * *', async () => {
+  console.log('Running a check for upcoming appointment reminders...');
+
+  const now = new Date();
+  const reminderWindowStart = new Date(now.getTime() + 105 * 60 * 1000);
+  const reminderWindowEnd = new Date(now.getTime() + 120 * 60 * 1000);
+
+  try {
+    const appointmentsToSendReminder = await Appointment.find({
+      startTime: { $gte: reminderWindowStart, $lt: reminderWindowEnd },
+      status: 'scheduled',
+      reminderSent: false,
+    }).populate('user', 'firstName phoneNumber');
+
+    if (appointmentsToSendReminder.length > 0) {
+      console.log(
+        `Found ${appointmentsToSendReminder.length} appointments to remind.`
+      );
+    }
+
+    for (const appointment of appointmentsToSendReminder) {
+      if (appointment.user && appointment.user.phoneNumber) {
+        const user = appointment.user;
+        const appointmentTime = new Date(
+          appointment.startTime
+        ).toLocaleTimeString('he-IL', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+
+        const messageBody = `היי ${user.firstName}, רק רצינו להזכיר שתורך למספרה היום בשעה ${appointmentTime}. נתראה!`;
+        const formattedPhoneNumber = `+972${user.phoneNumber.substring(1)}`;
+
+        await sendSms(formattedPhoneNumber, messageBody);
+
+        appointment.reminderSent = true;
+        await appointment.save();
+
+        console.log(
+          `Reminder sent to ${user.firstName} for appointment at ${appointmentTime}`
+        );
+      }
+    }
+  } catch (error) {
+    console.error('Error in cron job for sending reminders:', error);
+  }
 });
 
 // Start the Server
