@@ -859,21 +859,43 @@ app.delete(
   [authMiddleware, adminMiddleware],
   async (req, res) => {
     try {
-      const barber = await Barber.findById(req.params.id);
+      const barberId = req.params.id;
+      const barber = await Barber.findById(barberId);
       if (!barber) {
         return res
           .status(404)
           .json({ success: false, message: 'Barber not found.' });
       }
 
+      // 1. Find and cancel all future scheduled appointments for this barber
+      await Appointment.updateMany(
+        {
+          barber: barberId,
+          status: 'scheduled',
+          startTime: { $gte: new Date() },
+        },
+        { $set: { status: 'cancelled_by_barber' } }
+      );
+
+      // 2. Delete all waiting lists associated with this barber
+      await WaitingList.deleteMany({ barber: barberId });
+
+      // 3. If the barber is linked to a user account, revert their role to 'client'
       if (barber.userAccount) {
-        await User.findByIdAndUpdate(barber.userAccount, { role: 'client' });
+        await User.findByIdAndUpdate(barber.userAccount, {
+          $set: { role: 'client' },
+        });
       }
 
-      await Barber.findByIdAndDelete(req.params.id);
+      // 4. Finally, delete the barber document itself
+      await Barber.findByIdAndDelete(barberId);
+
       res
         .status(200)
-        .json({ success: true, message: 'Barber deleted successfully.' });
+        .json({
+          success: true,
+          message: 'Barber and all related data deleted successfully.',
+        });
     } catch (error) {
       console.error('Error deleting barber:', error);
       res.status(500).json({ success: false, message: 'Server error.' });
@@ -1114,7 +1136,7 @@ app.get(
   async (req, res) => {
     try {
       const { date } = req.query;
-      let query = {};
+      let query = { users: { $ne: [] } };
       if (date) {
         const searchDate = new Date(date);
         const startOfDay = new Date(
