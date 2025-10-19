@@ -55,6 +55,60 @@ const AdminWaitingListScreen = () => {
     }, [token])
   );
 
+  const handleRemoveUser = (listId, userId, userName) => {
+    Alert.alert(
+      'הסרת משתמש',
+      `האם אתה בטוח שברצונך להסיר את ${userName} מרשימת ההמתנה?`,
+      [
+        { text: 'ביטול', style: 'cancel' },
+        {
+          text: 'כן, הסר',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const response = await fetch(
+                `${serverBaseUrl}/api/waiting-list/${listId}/users/${userId}`,
+                {
+                  method: 'PUT',
+                  headers: { Authorization: `Bearer ${token}` },
+                }
+              );
+              const data = await response.json();
+              if (!response.ok) throw new Error(data.message);
+
+              Toast.show({
+                type: 'success',
+                text1: 'הצלחה',
+                text2: 'המשתמש הוסר מהרשימה.',
+              });
+
+              setWaitingLists((prev) =>
+                prev.map(([date, lists]) => {
+                  const updatedLists = lists.map((list) => {
+                    if (list._id === listId) {
+                      return {
+                        ...list,
+                        users: list.users.filter((u) => u._id !== userId),
+                      };
+                    }
+                    return list;
+                  });
+                  return [date, updatedLists];
+                })
+              );
+            } catch (error) {
+              Toast.show({
+                type: 'error',
+                text1: 'שגיאה',
+                text2: error.message,
+              });
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const renderListGroup = ({ item: [date, lists] }) => (
     <View style={styles.dateGroup}>
       <Title style={styles.dateTitle}>
@@ -77,6 +131,20 @@ const AdminWaitingListScreen = () => {
                 title={`${user.firstName} ${user.lastName}`}
                 description={user.phoneNumber}
                 left={() => <List.Icon icon="account" />}
+                right={() => (
+                  <IconButton
+                    icon="delete"
+                    iconColor={colors.notification}
+                    size={20}
+                    onPress={() =>
+                      handleRemoveUser(
+                        list._id,
+                        user._id,
+                        `${user.firstName} ${user.lastName}`
+                      )
+                    }
+                  />
+                )}
                 titleStyle={{ textAlign: 'right', fontFamily: 'Rubik-Medium' }}
                 descriptionStyle={{
                   textAlign: 'right',

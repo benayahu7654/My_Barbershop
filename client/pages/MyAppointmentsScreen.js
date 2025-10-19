@@ -29,42 +29,42 @@ const MyAppointmentsScreen = () => {
   const { token } = useAuth();
   const [appointments, setAppointments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [view, setView] = useState('upcoming'); // 'upcoming' or 'past'
+  const [view, setView] = useState('upcoming');
+
+  const fetchAppointments = useCallback(async () => {
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+
+    const endpoint =
+      view === 'upcoming'
+        ? `${serverBaseUrl}/api/appointments/my-appointments`
+        : `${serverBaseUrl}/api/appointments/my-appointments/past`;
+
+    try {
+      const response = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setAppointments(data.data);
+      } else {
+        throw new Error(data.message || 'לא ניתן לטעון את רשימת התורים');
+      }
+    } catch (err) {
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: err.message });
+      setAppointments([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [token, view]);
 
   useFocusEffect(
     useCallback(() => {
-      const fetchAppointments = async () => {
-        if (!token) {
-          setIsLoading(false);
-          return;
-        }
-        setIsLoading(true);
-
-        const endpoint =
-          view === 'upcoming'
-            ? `${serverBaseUrl}/api/appointments/my-appointments`
-            : `${serverBaseUrl}/api/appointments/my-appointments/past`;
-
-        try {
-          const response = await fetch(endpoint, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const data = await response.json();
-          if (response.ok && data.success) {
-            setAppointments(data.data);
-          } else {
-            throw new Error(data.message || 'לא ניתן לטעון את רשימת התורים');
-          }
-        } catch (err) {
-          Toast.show({ type: 'error', text1: 'שגיאה', text2: err.message });
-        } finally {
-          setIsLoading(false);
-        }
-      };
-
-      // And call it immediately
       fetchAppointments();
-    }, [token, view]) // The dependencies remain the same
+    }, [fetchAppointments])
   );
 
   const handleCancelAppointment = async (appointmentId) => {
@@ -83,11 +83,9 @@ const MyAppointmentsScreen = () => {
           text1: 'הצלחה',
           text2: 'התור בוטל בהצלחה.',
         });
-        setAppointments((prev) =>
-          prev.filter((app) => app._id !== appointmentId)
-        );
+        fetchAppointments();
       } else {
-        throw new Error(data.message);
+        throw new Error(data.message || 'ביטול התור נכשל');
       }
     } catch (err) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: err.message });

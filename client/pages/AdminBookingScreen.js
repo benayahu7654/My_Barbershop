@@ -228,7 +228,7 @@ const AdminBookingScreen = ({ navigation }) => {
         type: 'success',
         text1: `תור נקבע בהצלחה עבור ${selectedClient.firstName}`,
       });
-      navigation.navigate('Admin');
+      navigation.replace('Admin');
     } catch (e) {
       Toast.show({
         type: 'error',

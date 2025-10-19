@@ -1389,6 +1389,42 @@ app.get(
 );
 //=================================================================
 
+// PUT: Remove a user from a specific waiting list (for Admins and Barbers)
+app.put(
+  '/api/waiting-list/:listId/users/:userId',
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const { listId, userId } = req.params;
+      const loggedInUser = await User.findById(req.user.id);
+
+      if (loggedInUser.role !== 'admin' && loggedInUser.role !== 'barber') {
+        return res
+          .status(403)
+          .json({ success: false, message: 'Forbidden: Access denied.' });
+      }
+
+      const waitingList = await WaitingList.findById(listId);
+      if (!waitingList) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'Waiting list not found.' });
+      }
+
+      waitingList.users.pull(userId);
+      await waitingList.save();
+
+      res.status(200).json({
+        success: true,
+        message: 'User removed from waiting list successfully.',
+      });
+    } catch (error) {
+      console.error('Error removing user from waiting list:', error);
+      res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
 // Endpoint to find the next 5 available slots for a given service across all barbers
 app.get('/api/appointments/next-available', async (req, res) => {
   try {
@@ -2413,6 +2449,34 @@ cron.schedule('*/15 * * * *', async () => {
     }
   } catch (error) {
     console.error('Error in cron job for sending reminders:', error);
+  }
+});
+
+// Scheduled task to clean up old appointments
+// This runs at 2:00 AM on the first day of every month.
+cron.schedule('0 2 1 * *', async () => {
+  console.log('Running monthly cleanup for old appointments...');
+
+  try {
+    const twoMonthsAgo = new Date();
+    twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
+
+    const result = await Appointment.deleteMany({
+      startTime: { $lt: twoMonthsAgo },
+      status: {
+        $in: ['completed', 'cancelled_by_user', 'cancelled_by_barber'],
+      },
+    });
+
+    if (result.deletedCount > 0) {
+      console.log(
+        `Successfully deleted ${result.deletedCount} old appointments.`
+      );
+    } else {
+      console.log('No old appointments found to delete.');
+    }
+  } catch (error) {
+    console.error('Error during scheduled appointment cleanup:', error);
   }
 });
 

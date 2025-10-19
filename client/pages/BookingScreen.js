@@ -215,7 +215,7 @@ const BookingScreen = ({ navigation }) => {
       const data = await response.json();
       if (response.ok) {
         Toast.show({ type: 'success', text1: 'התור נקבע בהצלחה!' });
-        navigation.navigate('MyAppointments');
+        navigation.replace('MyAppointments');
       } else {
         throw new Error(data.message || 'השעה שבחרת נתפסה. נא לבחור שעה אחרת.');
       }
