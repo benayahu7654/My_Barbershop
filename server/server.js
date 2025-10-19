@@ -1380,124 +1380,100 @@ app.get(
 //=================================================================
 
 // Endpoint to find the next 5 available slots for a given service across all barbers
-app.get(
-  '/api/appointments/next-available',
-  [authMiddleware],
-  async (req, res) => {
-    const { serviceId } = req.query;
+app.get('/api/appointments/next-available', async (req, res) => {
+  try {
+    const allBarbers = await Barber.find({ isActive: true }).populate({
+      path: 'services',
+      match: { isActive: true },
+    });
 
-    if (!serviceId) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Service ID is required.' });
-    }
+    const now = new Date();
+    const allAppointments = await Appointment.find({
+      status: 'scheduled',
+      startTime: { $gte: now },
+    }).lean();
 
-    try {
-      const [service, allBarbers, allAppointments] = await Promise.all([
-        Service.findById(serviceId),
-        Barber.find({ services: serviceId }),
-        Appointment.find({
-          status: 'scheduled',
-          startTime: { $gte: new Date() },
-        }),
-      ]);
+    const allClosures = await Closure.find({ date: { $gte: now } }).lean();
+    const closureDates = new Set(
+      allClosures.map((c) => new Date(c.date).toISOString().split('T')[0])
+    );
 
-      if (!service) {
-        return res
-          .status(404)
-          .json({ success: false, message: 'Service not found.' });
-      }
+    let availableSlots = [];
+    const searchLimitDays = 14;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-      const availableSlots = [];
-      const serviceDuration = service.durationInMinutes;
-      const searchLimitDays = 30;
+    for (let i = 0; i < searchLimitDays; i++) {
+      const currentDate = new Date(today);
+      currentDate.setDate(currentDate.getDate() + i);
+      const dayOfWeek = currentDate.getDay();
+      const dateString = currentDate.toISOString().split('T')[0];
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      if (closureDates.has(dateString)) continue;
 
-      for (let i = 0; i < searchLimitDays; i++) {
-        const currentDate = new Date(today);
-        currentDate.setDate(currentDate.getDate() + i);
-        const dayOfWeek = currentDate.getDay();
-
-        // Check if shop is closed on this day
-        const startOfDayCheck = new Date(
-          Date.UTC(
-            currentDate.getUTCFullYear(),
-            currentDate.getUTCMonth(),
-            currentDate.getUTCDate()
-          )
+      for (const barber of allBarbers) {
+        const dayWorkingHours = barber.workingHours.find(
+          (wh) => wh.dayOfWeek === dayOfWeek
         );
-        const endOfDayCheck = new Date(startOfDayCheck);
-        endOfDayCheck.setUTCDate(endOfDayCheck.getUTCDate() + 1);
-        const isClosed = await Closure.findOne({
-          date: { $gte: startOfDayCheck, $lt: endOfDayCheck },
-        });
-        if (isClosed) continue;
+        if (!dayWorkingHours || !dayWorkingHours.isWorking) continue;
 
-        for (const barber of allBarbers) {
-          const dayWorkingHours = barber.workingHours.find(
-            (wh) => wh.dayOfWeek === dayOfWeek
-          );
-          if (!dayWorkingHours || !dayWorkingHours.isWorking) continue;
-
+        for (const service of barber.services) {
+          const serviceDuration = service.durationInMinutes;
           const slotInterval = barber.slotInterval;
-          const workStartHour = parseInt(
-            dayWorkingHours.startTime.split(':')[0]
-          );
-          const workStartMinute = parseInt(
-            dayWorkingHours.startTime.split(':')[1]
-          );
-          const workEndHour = parseInt(dayWorkingHours.endTime.split(':')[0]);
-          const workEndMinute = parseInt(dayWorkingHours.endTime.split(':')[1]);
 
-          const slotter = new Date(currentDate);
-          slotter.setHours(workStartHour, workStartMinute, 0, 0);
-          const endBoundary = new Date(currentDate);
-          endBoundary.setHours(workEndHour, workEndMinute, 0, 0);
+          const workStart = new Date(
+            `${dateString}T${dayWorkingHours.startTime}`
+          );
+          const workEnd = new Date(`${dateString}T${dayWorkingHours.endTime}`);
 
-          while (slotter < endBoundary) {
+          let slotter = new Date(workStart);
+
+          while (slotter < workEnd) {
             const slotStartTime = new Date(slotter);
 
             if (slotStartTime >= new Date()) {
-              // Check if the slot is in the future
               const slotEndTime = new Date(
                 slotStartTime.getTime() + serviceDuration * 60000
               );
 
-              if (slotEndTime <= endBoundary) {
+              if (slotEndTime <= workEnd) {
                 const isSlotTaken = allAppointments.some(
                   (app) =>
                     app.barber.equals(barber._id) &&
-                    slotStartTime < app.endTime &&
-                    slotEndTime > app.startTime
+                    slotStartTime < new Date(app.endTime) &&
+                    slotEndTime > new Date(app.startTime)
                 );
 
                 if (!isSlotTaken) {
                   availableSlots.push({
                     startTime: slotStartTime,
                     barber: { _id: barber._id, name: barber.name },
+                    service: { _id: service._id, name: service.name },
                   });
-                  if (availableSlots.length >= 5) {
-                    return res
-                      .status(200)
-                      .json({ success: true, data: availableSlots });
-                  }
+
+                  if (availableSlots.length >= 20) break;
                 }
               }
             }
             slotter.setMinutes(slotter.getMinutes() + slotInterval);
           }
         }
+        if (availableSlots.length >= 20) break;
       }
-
-      return res.status(200).json({ success: true, data: availableSlots });
-    } catch (error) {
-      console.error('Error fetching next available appointments:', error);
-      res.status(500).json({ success: false, message: 'Server error.' });
+      if (availableSlots.length >= 20) break;
     }
+
+    availableSlots.sort(
+      (a, b) => new Date(a.startTime) - new Date(b.startTime)
+    );
+    return res
+      .status(200)
+      .json({ success: true, data: availableSlots.slice(0, 5) });
+  } catch (error) {
+    console.error('Error fetching next available appointments:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
   }
-);
+});
 
 // Endpoint to get the logged-in user's PAST appointments (up to a month ago)
 app.get(

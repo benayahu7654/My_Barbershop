@@ -83,15 +83,8 @@ const HomeScreen = () => {
     setIsFetchingNext(true);
     setModalVisible(true);
     try {
-      const servicesRes = await fetch(`${serverBaseUrl}/api/services`);
-      const servicesData = await servicesRes.json();
-      if (!servicesData.success || servicesData.data.length === 0) {
-        throw new Error('לא נמצאו שירותים זמינים');
-      }
-      const defaultServiceId = servicesData.data[0]._id;
-
       const response = await fetch(
-        `${serverBaseUrl}/api/appointments/next-available?serviceId=${defaultServiceId}`
+        `${serverBaseUrl}/api/appointments/next-available`
       );
       const data = await response.json();
       if (data.success) {
@@ -101,7 +94,7 @@ const HomeScreen = () => {
       }
     } catch (error) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
-      setModalVisible(false);
+      setNextAppointments([]);
     } finally {
       setIsFetchingNext(false);
     }
@@ -270,7 +263,7 @@ const HomeScreen = () => {
           contentContainerStyle={styles.modalContainer}
         >
           <Title style={{ textAlign: 'right', marginBottom: 15 }}>
-            5 התורים הפנויים הבאים
+            התורים הפנויים הבאים
           </Title>
           {isFetchingNext ? (
             <ActivityIndicator color={colors.primary} size="large" />
@@ -278,19 +271,19 @@ const HomeScreen = () => {
             nextAppointments.map((app, index) => (
               <List.Item
                 key={index}
-                title={`אצל ${app.barber.name}`}
+                title={`${app.service.name} אצל ${app.barber.name}`} // הצגת שם השירות
                 description={format(
                   new Date(app.startTime),
-                  'EEEE, dd/MM HH:mm',
+                  'EEEE, dd/MM בשעה HH:mm',
                   { locale: he }
                 )}
-                titleStyle={{ textAlign: 'right' }}
+                titleStyle={{ textAlign: 'right', fontFamily: 'Rubik-Medium' }}
                 descriptionStyle={{ textAlign: 'right' }}
-                left={() => <List.Icon icon="calendar" />}
+                left={() => <List.Icon icon="calendar-check" />}
               />
             ))
           ) : (
-            <Text style={{ textAlign: 'center' }}>
+            <Text style={{ textAlign: 'center', paddingVertical: 20 }}>
               לא נמצאו תורים פנויים בקרוב.
             </Text>
           )}

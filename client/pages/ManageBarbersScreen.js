@@ -37,38 +37,38 @@ const ManageBarbersScreen = ({ navigation }) => {
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [userSearchQuery, setUserSearchQuery] = useState('');
 
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const [barbersRes, usersRes] = await Promise.all([
+        fetch(`${serverBaseUrl}/api/admin/barbers`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${serverBaseUrl}/api/admin/users`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      const barbersData = await barbersRes.json();
+      if (barbersData.success) setBarbers(barbersData.data);
+      const usersData = await usersRes.json();
+      if (usersData.success) setAllUsers(usersData.data);
+    } catch (error) {
+      Toast.show({
+        type: 'error',
+        text1: 'שגיאה',
+        text2: 'לא ניתן לטעון נתונים',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [token]);
+
   useFocusEffect(
     useCallback(() => {
-      const fetchData = async () => {
-        setIsLoading(true);
-        try {
-          const [barbersRes, usersRes] = await Promise.all([
-            fetch(`${serverBaseUrl}/api/admin/barbers`, {
-              headers: { Authorization: `Bearer ${token}` },
-            }),
-            fetch(`${serverBaseUrl}/api/admin/users`, {
-              headers: { Authorization: `Bearer ${token}` },
-            }),
-          ]);
-          const barbersData = await barbersRes.json();
-          if (barbersData.success) setBarbers(barbersData.data);
-          const usersData = await usersRes.json();
-          if (usersData.success) setAllUsers(usersData.data);
-        } catch (error) {
-          Toast.show({
-            type: 'error',
-            text1: 'שגיאה',
-            text2: 'לא ניתן לטעון נתונים',
-          });
-        } finally {
-          setIsLoading(false);
-        }
-      };
-
       if (token) {
         fetchData();
       }
-    }, [token])
+    }, [token, fetchData])
   );
 
   const handleAddBarber = async () => {

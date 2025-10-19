@@ -13,22 +13,34 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Toast from 'react-native-toast-message';
 import { useAuth } from '../context/AuthContext';
-import { useRoute } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
 
-// This is a placeholder for a real upload function
-// and return the public URL.
-const uploadImageAsync = async (uri) => {
-  // For demonstration, I'll just return the local URI.
-  Toast.show({
-    type: 'error',
-    text1: 'שגיאת הדגמה',
-    text2: 'פונקציית העלאת תמונות לא מיושמת. יש להחליף את uploadImageAsync.',
+const uploadImageAsync = async (uri, token) => {
+  const formData = new FormData();
+  formData.append('galleryImage', {
+    uri: uri,
+    name: `gallery_${Date.now()}.jpg`,
+    type: 'image/jpeg',
   });
-  console.warn(
-    'Upload function is not implemented. Using local URI as a placeholder.'
+
+  const response = await fetch(
+    `${serverBaseUrl}/api/barbers/me/gallery/upload`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'multipart/form-data',
+      },
+      body: formData,
+    }
   );
-  return uri;
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.message || 'Image upload failed');
+  }
+  return data.data.imageUrl;
 };
 
 const BarberGalleryScreen = () => {
@@ -76,7 +88,6 @@ const BarberGalleryScreen = () => {
   );
 
   const handleAddImages = async () => {
-    // Request permission
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (permissionResult.granted === false) {
@@ -94,7 +105,7 @@ const BarberGalleryScreen = () => {
       setIsSubmitting(true);
       try {
         const uploadedUrls = await Promise.all(
-          result.assets.map((asset) => uploadImageAsync(asset.uri))
+          result.assets.map((asset) => uploadImageAsync(asset.uri, token))
         );
         setGallery((prev) => [...prev, ...uploadedUrls]);
         Toast.show({
@@ -106,7 +117,7 @@ const BarberGalleryScreen = () => {
         Toast.show({
           type: 'error',
           text1: 'שגיאת העלאה',
-          text2: 'אחת או יותר מהתמונות לא הועלו.',
+          text2: error.message,
         });
       } finally {
         setIsSubmitting(false);
