@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   StyleSheet,
@@ -9,15 +9,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, useTheme, Button, IconButton, Title } from 'react-native-paper';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import Toast from 'react-native-toast-message';
 import { useAuth } from '../context/AuthContext';
-import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
 
+// This is the actual upload function
 const uploadImageAsync = async (uri, token) => {
   const formData = new FormData();
+  // The name 'galleryImage' must match the name in the server's upload.single() middleware
   formData.append('galleryImage', {
     uri: uri,
     name: `gallery_${Date.now()}.jpg`,
@@ -40,7 +41,7 @@ const uploadImageAsync = async (uri, token) => {
   if (!response.ok) {
     throw new Error(data.message || 'Image upload failed');
   }
-  return data.data.imageUrl;
+  return data.data.imageUrl; // The server will return the public URL of the uploaded image
 };
 
 const BarberGalleryScreen = () => {
@@ -48,43 +49,45 @@ const BarberGalleryScreen = () => {
   const styles = createStyles(colors);
   const { token } = useAuth();
   const route = useRoute();
+
   const barberId = route.params?.barberId;
+  const isManagementMode = !barberId;
 
   const [gallery, setGallery] = useState([]);
   const [preferredImage, setPreferredImage] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const fetchBarberProfile = useCallback(async () => {
+    setIsLoading(true);
+    const endpoint = isManagementMode
+      ? `${serverBaseUrl}/api/barbers/me`
+      : `${serverBaseUrl}/api/barbers/${barberId}`;
+
+    try {
+      const response = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (data.success) {
+        setGallery(data.data.gallery || []);
+        setPreferredImage(data.data.preferredImage || '');
+      } else {
+        throw new Error(data.message || 'לא ניתן לטעון את הגלריה');
+      }
+    } catch (error) {
+      Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [token, barberId, isManagementMode]);
+
   useFocusEffect(
     useCallback(() => {
-      const fetchBarberProfile = async () => {
-        setIsLoading(true);
-        const endpoint = barberId
-          ? `${serverBaseUrl}/api/barbers/${barberId}`
-          : `${serverBaseUrl}/api/barbers/me`;
-
-        try {
-          const response = await fetch(endpoint, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const data = await response.json();
-          if (data.success) {
-            setGallery(data.data.gallery || []);
-            setPreferredImage(data.data.preferredImage || '');
-          } else {
-            throw new Error(data.message || 'לא ניתן לטעון את הגלריה');
-          }
-        } catch (error) {
-          Toast.show({ type: 'error', text1: 'שגיאה', text2: error.message });
-        } finally {
-          setIsLoading(false);
-        }
-      };
-
       if (token) {
         fetchBarberProfile();
       }
-    }, [token, barberId])
+    }, [token, fetchBarberProfile])
   );
 
   const handleAddImages = async () => {
@@ -185,7 +188,7 @@ const BarberGalleryScreen = () => {
       <ScrollView>
         <View style={styles.header}>
           <Title style={styles.title}>
-            {isManagementMode ? 'ניהול הגלריה שלי' : 'הגלריה של הספר'}
+            {isManagementMode ? 'ניהול הגלריה שלי' : 'גלריית עבודות'}
           </Title>
           {isManagementMode && (
             <Text variant="bodyMedium" style={styles.subtitle}>
@@ -195,35 +198,41 @@ const BarberGalleryScreen = () => {
         </View>
 
         <View style={styles.galleryContainer}>
-          {gallery.map((url, index) => (
-            <View key={index} style={styles.imageContainer}>
-              <Image source={{ uri: url }} style={styles.image} />
-              {url === preferredImage && (
-                <IconButton
-                  icon="star"
-                  iconColor={colors.primary}
-                  style={styles.starIcon}
-                  size={24}
-                />
-              )}
-              {isManagementMode && (
-                <View style={styles.buttonOverlay}>
+          {gallery.length > 0 ? (
+            gallery.map((url, index) => (
+              <View key={index} style={styles.imageContainer}>
+                <Image source={{ uri: url }} style={styles.image} />
+                {url === preferredImage && (
                   <IconButton
-                    icon="star-outline"
-                    iconColor="white"
-                    size={20}
-                    onPress={() => handleSetPreferred(url)}
+                    icon="star"
+                    iconColor={colors.primary}
+                    style={styles.starIcon}
+                    size={24}
                   />
-                  <IconButton
-                    icon="delete"
-                    iconColor="#FF453A"
-                    size={20}
-                    onPress={() => handleDeleteImage(url)}
-                  />
-                </View>
-              )}
-            </View>
-          ))}
+                )}
+                {isManagementMode && (
+                  <View style={styles.buttonOverlay}>
+                    <IconButton
+                      icon="star-outline"
+                      iconColor="white"
+                      size={20}
+                      onPress={() => handleSetPreferred(url)}
+                    />
+                    <IconButton
+                      icon="delete"
+                      iconColor="#FF453A"
+                      size={20}
+                      onPress={() => handleDeleteImage(url)}
+                    />
+                  </View>
+                )}
+              </View>
+            ))
+          ) : (
+            <Text style={styles.emptyText}>
+              הגלריה ריקה. הגיע הזמן להוסיף תמונות!
+            </Text>
+          )}
         </View>
 
         {isManagementMode && (
@@ -255,14 +264,21 @@ const BarberGalleryScreen = () => {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
     loader: {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center',
       backgroundColor: colors.background,
     },
-    header: { padding: 20, paddingBottom: 10, alignItems: 'flex-end' },
+    header: {
+      padding: 20,
+      paddingBottom: 10,
+      alignItems: 'flex-end',
+    },
     title: {
       textAlign: 'right',
       fontSize: 26,
@@ -275,9 +291,21 @@ const createStyles = (colors) =>
       fontSize: 16,
       marginTop: 4,
     },
-    galleryContainer: { flexDirection: 'row', flexWrap: 'wrap', padding: 10 },
-    imageContainer: { width: '50%', aspectRatio: 1, padding: 5 },
-    image: { flex: 1, borderRadius: 12, backgroundColor: colors.surface },
+    galleryContainer: {
+      flexDirection: 'row-reverse',
+      flexWrap: 'wrap',
+      padding: 10,
+    },
+    imageContainer: {
+      width: '50%',
+      aspectRatio: 1,
+      padding: 5,
+    },
+    image: {
+      flex: 1,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
+    },
     buttonOverlay: {
       position: 'absolute',
       bottom: 10,
@@ -293,12 +321,23 @@ const createStyles = (colors) =>
       backgroundColor: 'rgba(0,0,0,0.6)',
       borderRadius: 20,
     },
-    button: { marginHorizontal: 20, marginTop: 10, borderRadius: 10 },
+    button: {
+      marginHorizontal: 20,
+      marginTop: 10,
+      borderRadius: 10,
+    },
     saveButton: {
       margin: 20,
       paddingVertical: 5,
       backgroundColor: colors.primary,
       borderRadius: 10,
+    },
+    emptyText: {
+      color: colors.placeholder,
+      textAlign: 'center',
+      width: '100%',
+      marginTop: 50,
+      fontSize: 16,
     },
   });
 
