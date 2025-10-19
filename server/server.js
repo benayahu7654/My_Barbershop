@@ -20,7 +20,17 @@ const mongoose = require('mongoose');
 const multer = require('multer');
 const path = require('path');
 const storage = multer.memoryStorage();
-const upload = multer({ storage: storage });
+const upload = multer({
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Not an image! Please upload an image file.'), false);
+    }
+  },
+});
 require('dotenv').config();
 
 // Initialize Express App
@@ -1556,6 +1566,38 @@ app.post(
     } catch (error) {
       console.error('Error sending message from barber:', error);
       res.status(500).json({ success: false, message: 'Server error.' });
+    }
+  }
+);
+
+// Barber: Upload a single image for their gallery
+app.post(
+  '/api/barbers/me/gallery/upload',
+  [authMiddleware, barberProfileMiddleware, upload.single('galleryImage')],
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'לא נבחרה תמונה.' });
+      }
+
+      const placeholderUrl = `https://picsum.photos/400/400?random=${Date.now()}`;
+
+      console.log(
+        `Image received: ${req.file.originalname}, returning placeholder URL.`
+      );
+
+      res.status(200).json({
+        success: true,
+        message: 'התמונה הועלתה בהצלחה (דמה).',
+        data: { imageUrl: placeholderUrl },
+      });
+    } catch (error) {
+      console.error('Error uploading gallery image:', error);
+      res
+        .status(500)
+        .json({ success: false, message: 'Server error during upload.' });
     }
   }
 );
