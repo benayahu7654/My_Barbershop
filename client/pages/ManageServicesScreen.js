@@ -16,7 +16,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import { serverBaseUrl } from '../config/api';
 import Toast from 'react-native-toast-message';
 
-// --- Colors (Hardcoded for simplicity) ---
 const colors = {
   primary: '#BB86FC',
   background: '#121212',
