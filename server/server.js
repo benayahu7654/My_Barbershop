@@ -1183,30 +1183,6 @@ app.get(
 
 //====================================================================
 
-// Public: Get a specific barber's profile (including gallery)
-app.get('/api/barbers/:id', async (req, res) => {
-  try {
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Invalid Barber ID format.' });
-    }
-
-    const barber = await Barber.findById(req.params.id);
-
-    if (!barber) {
-      return res
-        .status(404)
-        .json({ success: false, message: 'Barber not found.' });
-    }
-
-    res.status(200).json({ success: true, data: barber });
-  } catch (error) {
-    console.error('Error fetching barber profile by ID:', error);
-    res.status(500).json({ success: false, message: 'Server error.' });
-  }
-});
-
 app.put(
   '/api/barbers/me/profile-image',
   [authMiddleware, barberProfileMiddleware, upload.single('profileImage')],
@@ -1699,6 +1675,30 @@ app.post(
     }
   }
 );
+
+// Public: Get a specific barber's profile (including gallery)
+app.get('/api/barbers/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: 'Invalid Barber ID format.' });
+    }
+
+    const barber = await Barber.findById(req.params.id);
+
+    if (!barber) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Barber not found.' });
+    }
+
+    res.status(200).json({ success: true, data: barber });
+  } catch (error) {
+    console.error('Error fetching barber profile by ID:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
 
 // Public: Get a specific setting by its key
 app.get('/api/settings/:key', async (req, res) => {
