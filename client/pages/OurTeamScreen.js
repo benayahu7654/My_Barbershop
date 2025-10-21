@@ -81,7 +81,7 @@ const OurTeamScreen = () => {
         data={barbers}
         renderItem={renderBarberItem}
         keyExtractor={(item) => item._id}
-        numColumns={2} // Display in a two-column grid
+        numColumns={2}
         contentContainerStyle={styles.listContainer}
       />
     </SafeAreaView>

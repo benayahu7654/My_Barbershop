@@ -1183,6 +1183,30 @@ app.get(
 
 //====================================================================
 
+// Public: Get a specific barber's profile (including gallery)
+app.get('/api/barbers/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: 'Invalid Barber ID format.' });
+    }
+
+    const barber = await Barber.findById(req.params.id);
+
+    if (!barber) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'Barber not found.' });
+    }
+
+    res.status(200).json({ success: true, data: barber });
+  } catch (error) {
+    console.error('Error fetching barber profile by ID:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
+
 app.put(
   '/api/barbers/me/profile-image',
   [authMiddleware, barberProfileMiddleware, upload.single('profileImage')],
@@ -2171,41 +2195,43 @@ app.get('/api/availability', async (req, res) => {
       success: false,
       message: 'Server error while fetching availability.',
     });
-  } // PUT: Update the logged-in user's own details
-  app.put('/api/users/me', authMiddleware, async (req, res) => {
-    try {
-      const { firstName, lastName } = req.body;
-      const userId = req.user.id; // Get user ID from the token
+  }
+});
 
-      if (!firstName || !lastName) {
-        return res.status(400).json({
-          success: false,
-          message: 'First name and last name are required.',
-        });
-      }
+// PUT: Update the logged-in user's own details
+app.put('/api/users/me', authMiddleware, async (req, res) => {
+  try {
+    const { firstName, lastName } = req.body;
+    const userId = req.user.id; // Get user ID from the token
 
-      const updatedUser = await User.findByIdAndUpdate(
-        userId,
-        { firstName, lastName },
-        { new: true, runValidators: true }
-      ).select('firstName lastName');
-
-      if (!updatedUser) {
-        return res
-          .status(404)
-          .json({ success: false, message: 'User not found.' });
-      }
-
-      res.status(200).json({
-        success: true,
-        message: 'Profile updated successfully!',
-        data: updatedUser,
+    if (!firstName || !lastName) {
+      return res.status(400).json({
+        success: false,
+        message: 'First name and last name are required.',
       });
-    } catch (error) {
-      console.error('Error updating user profile:', error);
-      res.status(500).json({ success: false, message: 'Server error.' });
     }
-  });
+
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { firstName, lastName },
+      { new: true, runValidators: true }
+    ).select('firstName lastName');
+
+    if (!updatedUser) {
+      return res
+        .status(404)
+        .json({ success: false, message: 'User not found.' });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully!',
+      data: updatedUser,
+    });
+  } catch (error) {
+    console.error('Error updating user profile:', error);
+    res.status(500).json({ success: false, message: 'Server error.' });
+  }
 });
 
 // Endpoint for all actice services
