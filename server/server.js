@@ -1762,6 +1762,7 @@ app.get(
       const appointments = await Appointment.find({
         user: userId,
         startTime: { $gte: new Date() },
+        status: 'scheduled',
       })
         .populate('service', 'name durationInMinutes')
         .populate('barber', 'name') // This line was added
@@ -1793,18 +1794,18 @@ app.put('/api/appointments/:id/cancel', authMiddleware, async (req, res) => {
     if (!appointment) {
       return res
         .status(404)
-        .json({ success: false, message: 'Appointment not found.' });
+        .json({ success: false, message: 'התור המבוקש לא נמצא.' });
     }
     if (appointment.user.toString() !== userId) {
       return res.status(403).json({
         success: false,
-        message: 'You are not authorized to cancel this appointment.',
+        message: 'אין לך הרשאה לבטל את התור הזה.',
       });
     }
     if (appointment.status !== 'scheduled') {
       return res.status(400).json({
         success: false,
-        message: 'This appointment cannot be cancelled.',
+        message: 'לא ניתן לבטל תור זה (יתכן שכבר בוטל או הסתיים).',
       });
     }
 
@@ -1813,7 +1814,7 @@ app.put('/api/appointments/:id/cancel', authMiddleware, async (req, res) => {
       return res.status(400).json({
         success: false,
         message:
-          'Cannot cancel an appointment less than 2 hours in advance. Please contact the barbershop directly.',
+          'לא ניתן לבטל תור פחות משעתיים לפני מועדו. אנא צור קשר ישירות עם המספרה.',
       });
     }
     const tenMinutesInMillis = 600000;
@@ -1826,14 +1827,12 @@ app.put('/api/appointments/:id/cancel', authMiddleware, async (req, res) => {
     appointment.status = 'cancelled_by_user';
     await appointment.save();
 
-    res
-      .status(200)
-      .json({ success: true, message: 'Appointment cancelled successfully.' });
+    res.status(200).json({ success: true, message: 'התור בוטל בהצלחה.' });
   } catch (error) {
     console.error('Error cancelling appointment:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error while cancelling appointment.',
+      message: 'אירעה שגיאת שרת בעת ביטול התור.',
     });
   }
 });
