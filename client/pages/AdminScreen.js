@@ -52,6 +52,12 @@ const AdminScreen = ({ navigation }) => {
           <Card.Content>
             <Title style={styles.cardTitle}>תורים וזמינות</Title>
             <List.Item
+              title="לוח שנה ראשי"
+              left={(props) => <List.Icon {...props} icon="calendar-month" />}
+              onPress={() => navigation.navigate('AdminCalendar')}
+              titleStyle={styles.listItemTitle}
+            />
+            <List.Item
               title="קבע תור ללקוח"
               left={(props) => <List.Icon {...props} icon="calendar-plus" />}
               onPress={() => navigation.navigate('AdminBooking')}

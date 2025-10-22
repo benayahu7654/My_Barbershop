@@ -1,11 +1,6 @@
 import React, { useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  Keyboard,
-  SafeAreaView,
-  ScrollView,
-} from 'react-native';
+import { View, StyleSheet, Keyboard, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
 import {

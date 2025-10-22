@@ -1,12 +1,8 @@
 // pages/ClosuresScreen.js
 
 import React, { useState, useMemo, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  ActivityIndicator,
-  SafeAreaView,
-} from 'react-native';
+import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar } from 'react-native-calendars';
 import { Button, Text, useTheme, Title } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';

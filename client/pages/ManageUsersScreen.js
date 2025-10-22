@@ -1,6 +1,7 @@
 // pages/ManageUsersScreen.js
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, FlatList, SafeAreaView } from 'react-native';
+import { View, StyleSheet, FlatList } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Searchbar,
   List,

@@ -68,6 +68,26 @@ const BarberGalleryScreen = () => {
       const response = await fetch(endpoint, {
         headers: { Authorization: `Bearer ${token}` },
       });
+
+      if (!response.ok) {
+        const contentType = response.headers.get('content-type');
+
+        if (contentType && contentType.includes('application/json')) {
+          const errorData = await response.json();
+          throw new Error(errorData.message || `שגיאת שרת: ${response.status}`);
+        } else {
+          const errorText = await response.text();
+          console.error(
+            'Received non-JSON response:',
+            response.status,
+            errorText
+          );
+          throw new Error(
+            `תגובה לא צפויה מהשרת (לא JSON). סטטוס: ${response.status}`
+          );
+        }
+      }
+
       const data = await response.json();
       if (data.success) {
         setGallery(data.data.gallery || []);

@@ -35,6 +35,7 @@ import OurTeamScreen from '../pages/OurTeamScreen';
 import ServicesScreen from '../pages/ServicesScreen';
 import EditBarberScreen from '../pages/EditBarberScreen';
 import EditMyProfileScreen from '../pages/EditMyProfileScreen';
+import AdminCalendarScreen from '../pages/AdminCalendarScreen';
 
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
@@ -207,6 +208,11 @@ const MainStack = () => {
         name="EditMyProfile"
         component={EditMyProfileScreen}
         options={{ title: 'עריכת פרופיל' }}
+      />
+      <Stack.Screen
+        name="AdminCalendar"
+        component={AdminCalendarScreen}
+        options={{ title: 'לוח שנה ניהולי' }}
       />
     </Stack.Navigator>
   );

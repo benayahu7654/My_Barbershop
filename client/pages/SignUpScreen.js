@@ -1,11 +1,6 @@
 import React, { useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  Keyboard,
-  ScrollView,
-  SafeAreaView,
-} from 'react-native';
+import { View, StyleSheet, Keyboard, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   TextInput,
   Button,

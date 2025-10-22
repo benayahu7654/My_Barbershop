@@ -1765,7 +1765,14 @@ app.get(
         status: 'scheduled',
       })
         .populate('service', 'name durationInMinutes')
-        .populate('barber', 'name') // This line was added
+        .populate({
+          path: 'barber',
+          select: 'name userAccount',
+          populate: {
+            path: 'userAccount',
+            select: 'phoneNumber',
+          },
+        })
         .sort({ startTime: 1 });
 
       res.status(200).json({

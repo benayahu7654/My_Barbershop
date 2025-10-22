@@ -1,14 +1,8 @@
 // pages/UserDetailsScreen.js
 
-import React, { useState, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  SafeAreaView,
-  Alert,
-} from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Text,
   useTheme,
@@ -36,7 +30,15 @@ const UserDetailsScreen = ({ navigation }) => {
   const [userData, setUserData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isBlockModalVisible, setBlockModalVisible] = useState(false);
-  const [blockDays, setBlockDays] = useState(7);
+  const [selectedIndex, setSelectedIndex] = useState(6);
+  const blockDaysOptions = useMemo(
+    () => Array.from({ length: 90 }, (_, i) => i + 1),
+    []
+  );
+  const pickerDataSource = useMemo(
+    () => [...blockDaysOptions, null],
+    [blockDaysOptions]
+  );
 
   const fetchUserDetails = useCallback(async () => {
     setIsLoading(true);
@@ -93,7 +95,8 @@ const UserDetailsScreen = ({ navigation }) => {
   };
 
   const handleBlockUser = async () => {
-    const untilDate = addDays(new Date(), blockDays);
+    const selectedDayValue = blockDaysOptions[selectedIndex];
+    const untilDate = addDays(new Date(), selectedDayValue);
     await updateUserBlockStatus(true, untilDate);
   };
 
@@ -239,19 +242,35 @@ const UserDetailsScreen = ({ navigation }) => {
           <Text variant="bodyMedium" style={styles.modalSubtitle}>
             בחר למשך כמה ימים לחסום את המשתמש:
           </Text>
-          <ScrollPicker
-            dataSource={Array.from({ length: 90 }, (_, i) => i + 1)}
-            selectedIndex={blockDays - 1}
-            onValueChange={(data) => setBlockDays(data)}
-            wrapperHeight={180}
-            itemHeight={60}
-            highlightColor={colors.primary}
-            renderItem={(data, index) => (
-              <Text
-                style={{ color: colors.text, fontSize: 20 }}
-              >{`${data} ימים`}</Text>
-            )}
-          />
+          <View style={{ height: 180, width: '100%' }}>
+            <ScrollPicker
+              dataSource={blockDaysOptions}
+              selectedIndex={selectedIndex}
+              onValueChange={(data, index) => {
+                if (index === pickerDataSource.length - 1) {
+                  setSelectedIndex(pickerDataSource.length - 2);
+                } else {
+                  setSelectedIndex(index);
+                }
+              }}
+              wrapperHeight={180}
+              itemHeight={60}
+              highlightColor={colors.primary}
+              highlightBorderWidth={2}
+              wrapperBackground={colors.surface}
+              renderItem={(data, index, isSelected) => (
+                <Text
+                  style={{
+                    color: isSelected ? colors.text : colors.placeholder,
+                    fontSize: isSelected ? 24 : 18,
+                    fontWeight: isSelected ? 'bold' : 'normal',
+                    textAlign: 'center',
+                    lineHeight: 60,
+                  }}
+                >{`${data} ימים`}</Text>
+              )}
+            />
+          </View>
           <View style={styles.modalActions}>
             <Button onPress={() => setBlockModalVisible(false)}>ביטול</Button>
             <Button
