@@ -692,6 +692,7 @@ app.get(
 
       const appointments = await Appointment.find({
         startTime: { $gte: startDate, $lt: endDate },
+        status: 'scheduled',
       })
         .populate('user', 'firstName lastName phoneNumber')
         .populate('service', 'name')
@@ -1403,6 +1404,7 @@ app.get(
       const appointments = await Appointment.find({
         barber: req.barber._id,
         startTime: { $gte: today },
+        status: 'scheduled',
       })
         .populate('user', 'firstName lastName phoneNumber')
         .populate('service', 'name')
@@ -1450,7 +1452,12 @@ app.put(
       }
 
       waitingList.users.pull(userId);
-      await waitingList.save();
+      if (waitingList.users.length === 0) {
+        await WaitingList.findByIdAndDelete(listId);
+        console.log(`Deleted empty waiting list: ${listId}`);
+      } else {
+        await waitingList.save();
+      }
 
       res.status(200).json({
         success: true,
@@ -1995,6 +2002,7 @@ app.get('/api/availability/monthly', async (req, res) => {
     const existingAppointments = await Appointment.find({
       barber: barberId,
       startTime: { $gte: startDate, $lte: endDate },
+      status: 'scheduled',
     });
 
     const availabilityByDay = {};
@@ -2419,52 +2427,6 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     });
   }
 });
-
-// Endpoint for Login (finds user and returns token)
-// app.post('/api/auth/login', async (req, res) => {
-//   const { phoneNumber } = req.body;
-
-//   if (!phoneNumber) {
-//     return res
-//       .status(400)
-//       .json({ success: false, message: 'Phone number is required.' });
-//   }
-
-//   try {
-//     const user = await User.findOne({ phoneNumber });
-
-//     if (!user) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: 'User not found. Please sign up.' });
-//     }
-
-//     // User exists create a JWT for them
-//     const token = jwt.sign(
-//       { id: user._id, role: user.role, phoneNumber: user.phoneNumber },
-//       process.env.JWT_SECRET,
-//       { expiresIn: '1d' }
-//     );
-
-//     res.status(200).json({
-//       success: true,
-//       message: 'Login successful!',
-//       token: token,
-//       user: {
-//         id: user._id,
-//         firstName: user.firstName,
-//         lastName: user.lastName,
-//         phoneNumber: user.phoneNumber,
-//         role: user.role,
-//       },
-//     });
-//   } catch (error) {
-//     console.error('Error during login:', error);
-//     res
-//       .status(500)
-//       .json({ success: false, message: 'Server error during login.' });
-//   }
-// });
 
 // Default Route for Root Path (Optional)
 

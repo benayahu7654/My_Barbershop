@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MyBarbershop",
+    "name": "My Barbershop",
     "slug": "client",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,22 +8,26 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#1C1C1E"
     },
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.benayahu.MyBarbershopApp"
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/foreground-icon.png",
+        "backgroundColor": "#FFFFFF"
       },
       "package": "com.benayahu.MyBarbershopApp",
       "edgeToEdgeEnabled": true
     },
-    "web": {},
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
     "extra": {
       "eas": {
         "projectId": "bf38d7a7-64aa-438b-92ce-4e60ca4d91ba"

@@ -10,7 +10,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
-import { format, addDays, getYear, getMonth, addMinutes } from 'date-fns';
+import {
+  format,
+  addDays,
+  getYear,
+  getMonth,
+  getDay,
+  set,
+  isAfter,
+  startOfDay,
+  isBefore,
+  isSameMonth,
+} from 'date-fns';
 import { he } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
 import {
@@ -22,7 +33,6 @@ import {
   Modal,
 } from 'react-native-paper';
 
-// Reusable component for each step in the booking process
 const StepCard = ({ title, children, isVisible, isLoading }) => {
   if (!isVisible) return null;
   const { colors } = useTheme();
@@ -46,6 +56,7 @@ const StepCard = ({ title, children, isVisible, isLoading }) => {
       >
         {title}
       </Title>
+
       {isLoading ? (
         <ActivityIndicator
           color={colors.primary}
@@ -63,19 +74,17 @@ const BookingScreen = ({ navigation }) => {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { token } = useAuth();
 
-  // State for data
   const [barbers, setBarbers] = useState([]);
   const [barberServices, setBarberServices] = useState([]);
   const [monthlyAvailability, setMonthlyAvailability] = useState({});
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [bookingAdvanceDays, setBookingAdvanceDays] = useState(14);
 
-  // State for user selections
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
 
-  // State for UI
   const [isLoading, setIsLoading] = useState({
     barbers: true,
     services: false,
@@ -85,7 +94,37 @@ const BookingScreen = ({ navigation }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmModalVisible, setIsConfirmModalVisible] = useState(false);
 
-  // --- Data Fetching Effects ---
+  const isBarberWorkingAndRelevant = useCallback((date, barber) => {
+    if (!date || !barber || !barber.workingHours) return false;
+
+    if (isBefore(date, startOfDay(new Date()))) {
+      return false;
+    }
+
+    const dayOfWeek = getDay(date);
+    const workingHours = barber.workingHours.find(
+      (wh) => wh.dayOfWeek === dayOfWeek
+    );
+
+    if (!workingHours || !workingHours.isWorking) {
+      return false;
+    }
+
+    const [endHour, endMinute] = workingHours.endTime.split(':').map(Number);
+    const endOfDayTime = set(date, {
+      hours: endHour,
+      minutes: endMinute,
+      seconds: 0,
+      milliseconds: 0,
+    });
+
+    if (isAfter(new Date(), endOfDayTime)) {
+      return false;
+    }
+
+    return true;
+  }, []);
+
   useEffect(() => {
     const fetchBarbers = async () => {
       setIsLoading((prev) => ({ ...prev, barbers: true }));
@@ -123,21 +162,49 @@ const BookingScreen = ({ navigation }) => {
     fetchServices();
   }, [selectedBarber]);
 
+  // *** לוגיקה מעודכנת לטעינת זמינות רב-חודשית (תיקון 1) ***
   useEffect(() => {
     if (!selectedBarber || !selectedService) return;
     const fetchAvailability = async () => {
       setIsLoading((prev) => ({ ...prev, days: true }));
       const today = new Date();
-      try {
+
+      const fetchMonth = async (date) => {
+        const year = getYear(date);
+        const month = getMonth(date) + 1;
         const res = await fetch(
-          `${serverBaseUrl}/api/availability/monthly?year=${getYear(
-            today
-          )}&month=${getMonth(today) + 1}&serviceId=${
-            selectedService._id
-          }&barberId=${selectedBarber._id}`
+          `${serverBaseUrl}/api/availability/monthly?year=${year}&month=${month}&serviceId=${selectedService._id}&barberId=${selectedBarber._id}`
         );
-        const data = await res.json();
-        if (data.success) setMonthlyAvailability(data.data.availability);
+        return await res.json();
+      };
+
+      try {
+        const data1 = await fetchMonth(today);
+        let combinedAvailability = {};
+        let daysToBook = 14;
+
+        if (data1.success) {
+          combinedAvailability = { ...data1.data.availability };
+          daysToBook = data1.data.bookingAdvanceDays || 14;
+          setBookingAdvanceDays(daysToBook);
+        } else {
+          throw new Error(data1.message || 'שגיאה בטעינת זמינות');
+        }
+
+        const maxDate = addDays(today, daysToBook - 1);
+
+        if (!isSameMonth(today, maxDate)) {
+          const data2 = await fetchMonth(maxDate);
+
+          if (data2.success) {
+            combinedAvailability = {
+              ...combinedAvailability,
+              ...data2.data.availability,
+            };
+          }
+        }
+
+        setMonthlyAvailability(combinedAvailability);
       } catch (e) {
         Toast.show({ type: 'error', text1: 'שגיאת רשת', text2: e.message });
       } finally {
@@ -168,12 +235,12 @@ const BookingScreen = ({ navigation }) => {
     fetchSlots();
   }, [selectedBarber, selectedService, selectedDate]);
 
-  // --- Handlers ---
   const handleSelectBarber = (barber) => {
     setSelectedBarber(barber);
     setSelectedService(null);
     setSelectedDate(null);
     setSelectedSlot(null);
+    setBookingAdvanceDays(14);
   };
 
   const handleSelectService = (service) => {
@@ -231,6 +298,7 @@ const BookingScreen = ({ navigation }) => {
   };
 
   const handleJoinWaitingList = async (type) => {
+    // ... (הקוד הקיים)
     setIsSubmitting(true);
     try {
       const body = {
@@ -260,11 +328,20 @@ const BookingScreen = ({ navigation }) => {
   };
 
   const upcomingDays = useMemo(
-    () => Array.from({ length: 14 }, (_, i) => addDays(new Date(), i)),
-    []
+    () =>
+      Array.from({ length: bookingAdvanceDays }, (_, i) =>
+        addDays(new Date(), i)
+      ),
+    [bookingAdvanceDays]
+  );
+
+  const canJoinWaitingList = isBarberWorkingAndRelevant(
+    selectedDate,
+    selectedBarber
   );
 
   if (isLoading.barbers) {
+    // ... (מסך טעינה)
     return (
       <View style={styles.centerContent}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -344,6 +421,7 @@ const BookingScreen = ({ navigation }) => {
                 >
                   {service.name}
                 </Text>
+
                 <Text
                   style={[
                     styles.serviceDuration,
@@ -355,6 +433,7 @@ const BookingScreen = ({ navigation }) => {
                   {service.durationInMinutes} דקות
                 </Text>
               </View>
+
               <Text
                 style={[
                   styles.servicePrice,
@@ -403,7 +482,6 @@ const BookingScreen = ({ navigation }) => {
             })}
           </View>
         </StepCard>
-
         <StepCard
           title="4. בחירת שעה"
           isVisible={!!selectedDate}
@@ -425,20 +503,23 @@ const BookingScreen = ({ navigation }) => {
           ) : (
             <View style={{ alignItems: 'center' }}>
               <Text style={styles.noSlotsText}>
-                לא נותרו תורים פנויים ביום זה
+                {canJoinWaitingList
+                  ? 'לא נותרו תורים פנויים ביום זה.'
+                  : 'הספר אינו מקבל תורים או רשימות המתנה במועד זה.'}
               </Text>
-              <Button
-                mode="outlined"
-                onPress={() => handleJoinWaitingList('day')}
-                loading={isSubmitting}
-                disabled={isSubmitting}
-              >
-                הצטרף לרשימת המתנה
-              </Button>
+              {canJoinWaitingList && (
+                <Button
+                  mode="outlined"
+                  onPress={() => handleJoinWaitingList('day')}
+                  loading={isSubmitting}
+                  disabled={isSubmitting}
+                >
+                  הצטרף לרשימת המתנה
+                </Button>
+              )}
             </View>
           )}
         </StepCard>
-
         <View style={{ height: 40 }} />
       </ScrollView>
 
@@ -452,12 +533,11 @@ const BookingScreen = ({ navigation }) => {
           <Text style={styles.modalText}>שירות: {selectedService?.name}</Text>
           <Text style={styles.modalText}>אצל: {selectedBarber?.name}</Text>
           <Text style={styles.modalText}>
-            בתאריך:{' '}
+            בתאריך:
             {selectedDate &&
               format(selectedDate, 'EEEE, dd/MM/yyyy', { locale: he })}
           </Text>
           <Text style={styles.modalText}>בשעה: {selectedSlot}</Text>
-
           <View style={styles.modalButtonContainer}>
             <Button
               style={styles.modalButton}
@@ -552,6 +632,7 @@ const createStyles = (colors) =>
       textAlign: 'center',
       marginBottom: 15,
       fontFamily: 'Rubik-Medium',
+      paddingHorizontal: 10,
     },
     modalContent: {
       backgroundColor: colors.surface,

@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -46,8 +47,7 @@ const AppointmentCard = React.memo(
     const now = new Date();
 
     const isTooSoonToCancel = startTime - now < twoHoursInMillis;
-    const canCancel = item.status === 'scheduled' && !isTooSoonToCancel;
-
+    const canCancel = item.status === 'scheduled';
     return (
       <Card style={styles.card}>
         <Card.Title
@@ -123,10 +123,9 @@ const MyAppointmentsScreen = () => {
   const [appointments, setAppointments] = useState([]);
   const [view, setView] = useState('upcoming');
 
-  // 3. הפרדת מצבי טעינה
-  const [isLoading, setIsLoading] = useState(true); // טעינה ראשונית / החלפת טאב
-  const [isRefreshing, setIsRefreshing] = useState(false); // רענון ידני (Pull-to-Refresh)
-  const [cancellingId, setCancellingId] = useState(null); // ביטול תור ספציפי
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [cancellingId, setCancellingId] = useState(null);
 
   const fetchAppointments = useCallback(
     async (isPullToRefresh = false) => {
@@ -135,11 +134,9 @@ const MyAppointmentsScreen = () => {
         return;
       }
 
-      // 3. הגדרת מצב הטעינה הנכון
       if (isPullToRefresh) {
         setIsRefreshing(true);
       } else {
-        // הפעל טעינה מרכזית (למניעת הצגת נתונים ישנים בעת החלפת טאב)
         setIsLoading(true);
       }
 
@@ -153,7 +150,6 @@ const MyAppointmentsScreen = () => {
           headers: { Authorization: `Bearer ${token}` },
         });
 
-        // שיפור חסינות: טיפול בשגיאות שרת שאינן JSON
         if (!response.ok) {
           const contentType = response.headers.get('content-type');
           if (contentType && contentType.indexOf('application/json') !== -1) {
@@ -177,28 +173,25 @@ const MyAppointmentsScreen = () => {
         Toast.show({ type: 'error', text1: 'שגיאה', text2: err.message });
         setAppointments([]);
       } finally {
-        // כיבוי כל מצבי הטעינה
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
     [token, view]
-  ); // תלוי רק בטוקן ובטאב הנבחר
+  );
 
-  // 2. פונקציה ייעודית ל-Pull-to-Refresh
   const onRefresh = useCallback(() => {
     fetchAppointments(true);
   }, [fetchAppointments]);
 
   useFocusEffect(
     useCallback(() => {
-      // טעינה רגילה (לא Pull-to-Refresh)
       fetchAppointments(false);
     }, [fetchAppointments])
   );
 
   const handleCancelAppointment = async (appointmentId) => {
-    setCancellingId(appointmentId); // 4. הפעל טעינה לתור הספציפי
+    setCancellingId(appointmentId);
     try {
       const response = await fetch(
         `${serverBaseUrl}/api/appointments/${appointmentId}/cancel`,
@@ -214,7 +207,6 @@ const MyAppointmentsScreen = () => {
           text1: 'הצלחה',
           text2: 'התור בוטל בהצלחה.',
         });
-        // רענן את הרשימה לאחר ביטול
         fetchAppointments(false);
       } else {
         throw new Error(data.message || 'ביטול התור נכשל');
@@ -222,12 +214,11 @@ const MyAppointmentsScreen = () => {
     } catch (err) {
       Toast.show({ type: 'error', text1: 'שגיאה', text2: err.message });
     } finally {
-      setCancellingId(null); // 4. כבה טעינה בכל מקרה (הצלחה או כישלון)
+      setCancellingId(null);
     }
   };
 
   const confirmCancellation = (appointmentId) => {
-    // מניעת פתיחת הדיאלוג אם כבר מתבצעת פעולת ביטול
     if (cancellingId) return;
 
     Alert.alert('אישור ביטול תור', 'האם אתה בטוח שברצונך לבטל את התור?', [
@@ -242,14 +233,40 @@ const MyAppointmentsScreen = () => {
 
   const styles = createStyles(colors);
 
-  // 1. שימוש בקומפוננטה החדשה
+  const handleContactBarber = (barber) => {
+    const phoneNumber = barber?.userAccount?.phoneNumber;
+    if (phoneNumber) {
+      Alert.alert(
+        'לא ניתן לבטל באפליקציה',
+        `נותרו פחות משעתיים לתור שלך.\nלצורך ביטול, אנא צור קשר ישירות עם ${barber.name}.`,
+        [
+          {
+            text: `חייג אל ${barber.name}`,
+            onPress: () => Linking.openURL(`tel:${phoneNumber}`),
+            style: 'default',
+          },
+          {
+            text: 'סגור',
+            style: 'cancel',
+          },
+        ]
+      );
+    } else {
+      Alert.alert(
+        'לא ניתן לבטל באפליקציה',
+        `נותרו פחות משעתיים לתור שלך.\nלצורך ביטול, אנא צור קשר ישירות עם המספרה.`
+      );
+    }
+  };
+
   const renderAppointmentItem = ({ item }) => (
     <AppointmentCard
       item={item}
       view={view}
       colors={colors}
       onCancel={confirmCancellation}
-      isCancelling={cancellingId === item._id} // העברת מצב הביטול הספציפי
+      onContact={handleContactBarber}
+      isCancelling={cancellingId === item._id}
       styles={styles}
     />
   );
@@ -267,7 +284,6 @@ const MyAppointmentsScreen = () => {
           style={styles.segmentedButtons}
         />
       </View>
-      {/* 3. הצג טעינה מרכזית רק אם isLoading=true */}
       {isLoading ? (
         <ActivityIndicator
           style={styles.loader}
@@ -304,38 +320,45 @@ const MyAppointmentsScreen = () => {
   );
 };
 
-// עדכון הסטיילינג לתמיכה במבנה החדש
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
-    header: { padding: 16 },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      padding: 16,
+    },
     segmentedButtons: {},
-    loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    listContainer: { paddingHorizontal: 16, paddingBottom: 16 },
+    loader: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    listContainer: {
+      paddingHorizontal: 16,
+      paddingBottom: 16,
+    },
     card: {
       marginBottom: 12,
       backgroundColor: colors.surface,
     },
-    // סטיילינג עבור Card.Title
     serviceName: {
       fontSize: 18,
       fontWeight: 'bold',
       textAlign: 'right',
       color: colors.text,
     },
-    // סטיילינג חדש עבור כותרת המשנה ב-Card.Title
     detailTextSubtitle: {
       fontSize: 16,
       color: colors.placeholder,
       textAlign: 'right',
     },
-    // סטיילינג עבור הטקסט בתוך Card.Content
     detailText: {
       fontSize: 16,
       color: colors.placeholder,
       textAlign: 'right',
     },
-    // סטיילינג חדש לשורת מידע עם אייקון (RTL)
     infoRow: {
       flexDirection: 'row-reverse',
       alignItems: 'center',
@@ -343,10 +366,10 @@ const createStyles = (colors) =>
     },
     icon: {
       marginLeft: 0,
-      marginRight: -8, // מקרב את האייקון לטקסט
+      marginRight: -8,
     },
     cardActions: {
-      justifyContent: 'flex-start', // מצמיד את הכפתור לצד שמאל (בגלל כיוון המסך הכללי)
+      justifyContent: 'flex-start',
       paddingHorizontal: 16,
       paddingBottom: 8,
     },

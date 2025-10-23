@@ -15,10 +15,8 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../context/AuthContext';
 import { serverBaseUrl } from '../config/api';
 
-// This is the actual upload function
 const uploadImageAsync = async (uri, token) => {
   const formData = new FormData();
-  // The name 'galleryImage' must match the name in the server's upload.single() middleware
   formData.append('galleryImage', {
     uri: uri,
     name: `gallery_${Date.now()}.jpg`,
